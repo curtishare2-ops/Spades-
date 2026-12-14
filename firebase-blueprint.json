@@ -1,0 +1,109 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's private profile and Spades career statistics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "friendCode": { "type": "string", "description": "Unique friend code for discovery." },
+        "email": { "type": "string", "description": "User's Google account email (private)." },
+        "soloWins": { "type": "integer", "description": "Single-player wins against bots." },
+        "multiplayerWins": { "type": "integer", "description": "Online multiplayer wins." },
+        "gamesPlayed": { "type": "integer", "description": "Total completed games." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "friendCode", "soloWins", "multiplayerWins", "gamesPlayed", "createdAt", "updatedAt"]
+    },
+    "PlayerLookup": {
+      "title": "PlayerLookup",
+      "description": "Zero-PII lookup record keyed by friend code or SHA-256 email hash.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Target player's UID." },
+        "displayName": { "type": "string", "description": "Target player's display name." },
+        "friendCode": { "type": "string", "description": "Target player's friend code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "friendCode", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend invitation or accepted friendship between two authenticated players.",
+      "type": "object",
+      "properties": {
+        "fromUserId": { "type": "string", "description": "Sender UID." },
+        "fromDisplayName": { "type": "string", "description": "Sender display name." },
+        "fromFriendCode": { "type": "string", "description": "Sender friend code." },
+        "toUserId": { "type": "string", "description": "Recipient UID." },
+        "toDisplayName": { "type": "string", "description": "Recipient display name." },
+        "toFriendCode": { "type": "string", "description": "Recipient friend code." },
+        "memberUids": { "type": "array", "description": "Both UIDs [fromUserId, toUserId]." },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"], "description": "Request state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["fromUserId", "fromDisplayName", "fromFriendCode", "toUserId", "toDisplayName", "toFriendCode", "memberUids", "status", "createdAt", "updatedAt"]
+    },
+    "SpadesMatch": {
+      "title": "SpadesMatch",
+      "description": "Real-time multiplayer Spades match room and trick/bidding state.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "Room code matching document ID." },
+        "hostId": { "type": "string", "description": "UID of the room host." },
+        "mode": { "type": "string", "enum": ["DUEL_1V1", "PARTNERSHIP_2V2"], "description": "Match mode." },
+        "targetScore": { "type": "integer", "description": "Winning score target." },
+        "status": { "type": "string", "enum": ["WAITING", "BIDDING", "PLAYING", "ROUND_OVER", "FINISHED"], "description": "Match phase." },
+        "memberUids": { "type": "array", "description": "UIDs of seated human players." },
+        "invitedUids": { "type": "array", "description": "UIDs of invited friends." },
+        "visibleToUids": { "type": "array", "description": "Union of memberUids and invitedUids for scoped queries." },
+        "seatUids": { "type": "array", "description": "UID or BOT_i for each seat." },
+        "seatNames": { "type": "array", "description": "Display name for each seat." },
+        "seatBids": { "type": "array", "description": "Bid (-1 if pending, 0..13) per seat." },
+        "seatTricks": { "type": "array", "description": "Tricks won this round per seat." },
+        "teamScores": { "type": "array", "description": "2-element array of team cumulative scores." },
+        "teamBags": { "type": "array", "description": "2-element array of team cumulative bags." },
+        "hands": { "type": "object", "description": "Map from seat index string to card code array." },
+        "currentTrickSeatIndices": { "type": "array", "description": "Seat indices for cards in current trick." },
+        "currentTrickCards": { "type": "array", "description": "Card codes played in current trick." },
+        "lastTrickCards": { "type": "array", "description": "Card codes from previous completed trick." },
+        "lastTrickWinnerSeat": { "type": "integer", "description": "Seat index of last trick winner (-1 if none)." },
+        "dealerSeat": { "type": "integer", "description": "Current dealer seat index." },
+        "turnSeat": { "type": "integer", "description": "Current active turn seat index." },
+        "roundNumber": { "type": "integer", "description": "Current round number starting at 1." },
+        "spadesBroken": { "type": "boolean", "description": "Whether spades have been played as trump this round." },
+        "winnerTeam": { "type": "integer", "description": "Winning team index (-1 while unfinished)." },
+        "lastActionNote": { "type": "string", "description": "Human-readable description of latest play." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["roomCode", "hostId", "mode", "targetScore", "status", "memberUids", "invitedUids", "visibleToUids", "seatUids", "seatNames", "seatBids", "seatTricks", "teamScores", "teamBags", "hands", "currentTrickSeatIndices", "currentTrickCards", "lastTrickCards", "lastTrickWinnerSeat", "dealerSeat", "turnSeat", "roundNumber", "spadesBroken", "winnerTeam", "lastActionNote", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and career statistics."
+    },
+    "/friend_codes/{code}": {
+      "schema": { "$ref": "#/entities/PlayerLookup" },
+      "description": "Lookup index mapping friend codes to player UID and display name."
+    },
+    "/email_lookup/{emailHash}": {
+      "schema": { "$ref": "#/entities/PlayerLookup" },
+      "description": "Lookup index mapping SHA-256 email hashes to player UID and display name."
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend invitations and accepted friendships."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/SpadesMatch" },
+      "description": "Real-time multiplayer Spades lobbies and active matches."
+    }
+  }
+}

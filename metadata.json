@@ -1,0 +1,6 @@
+{
+  "name": "Spades Club",
+  "description": "Classic Spades card game featuring single-player matches against smart AI bots and online multiplayer with Google Sign-In to play with friends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
