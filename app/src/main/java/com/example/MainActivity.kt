@@ -183,6 +183,7 @@ private fun SoloGameRoute(
         phase = state.phase,
         roundNumber = state.roundNumber,
         mySeatIndex = 0,
+        seatUids = state.seatNames.indices.map { idx -> if (idx == 0) "HUMAN_YOU" else "BOT_$idx" },
         seatNames = state.seatNames,
         seatIsBot = state.seatNames.indices.map { it != 0 },
         seatBids = state.seatBids,

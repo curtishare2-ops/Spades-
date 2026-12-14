@@ -63,6 +63,12 @@ fun PlayingCardView(
     val borderWidth = if (highlighted) 2.dp else 1.dp
     val description = "${card.rank.label} of ${card.suit.name.lowercase()}"
 
+    val padH = if (width >= 56.dp) 5.dp else 3.dp
+    val padV = if (width >= 56.dp) 4.dp else 3.dp
+    val cornerFont = if (width >= 60.dp) 15.sp else if (width >= 48.dp) 12.sp else 11.sp
+    val cornerSuitFont = if (width >= 60.dp) 13.sp else if (width >= 48.dp) 11.sp else 10.sp
+    val centerFont = if (width >= 60.dp) 26.sp else if (width >= 48.dp) 21.sp else 18.sp
+
     Surface(
         modifier = modifier
             .offset(y = liftY)
@@ -77,15 +83,15 @@ fun PlayingCardView(
                     base
                 }
             },
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(if (width >= 56.dp) 10.dp else 8.dp),
         color = cardBg,
-        shadowElevation = if (highlighted) 10.dp else if (playable) 5.dp else 1.dp,
+        shadowElevation = if (highlighted) 8.dp else if (playable) 4.dp else 1.dp,
         border = BorderStroke(borderWidth, borderColor),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 5.dp, vertical = 4.dp),
+                .padding(horizontal = padH, vertical = padV),
         ) {
             // Top-left corner index
             Column(
@@ -96,16 +102,16 @@ fun PlayingCardView(
                     text = card.rank.label,
                     color = suitColor,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = if (width >= 60.dp) 15.sp else 12.sp,
+                        fontSize = cornerFont,
                         fontWeight = FontWeight.Bold,
-                        lineHeight = 15.sp,
+                        lineHeight = cornerFont,
                     ),
                 )
                 Text(
                     text = card.suit.symbol,
                     color = suitColor,
-                    fontSize = if (width >= 60.dp) 13.sp else 11.sp,
-                    lineHeight = 13.sp,
+                    fontSize = cornerSuitFont,
+                    lineHeight = cornerSuitFont,
                 )
             }
 
@@ -117,7 +123,7 @@ fun PlayingCardView(
                 } else {
                     suitColor.copy(alpha = 0.9f)
                 },
-                fontSize = if (width >= 60.dp) 26.sp else 20.sp,
+                fontSize = centerFont,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.Center),
             )

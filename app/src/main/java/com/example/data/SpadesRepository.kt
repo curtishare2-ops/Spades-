@@ -550,7 +550,7 @@ class SpadesRepository(
             val updatedSeatUids = match.seatUids.mapIndexed { idx, s ->
                 if (s == "OPEN") "BOT_$idx" else s
             }
-            val botTitles = listOf("Ace Bot", "West Bot", "North Bot", "East Bot")
+            val botTitles = listOf("Pine Bot", "Fox Bot", "Lotus Bot", "Castle Bot")
             val updatedSeatNames = match.seatNames.mapIndexed { idx, name ->
                 if (match.seatUids.getOrNull(idx) == "OPEN") botTitles.getOrElse(idx) { "Bot $idx" } else name
             }

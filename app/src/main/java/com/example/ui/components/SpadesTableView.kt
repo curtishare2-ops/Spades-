@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,16 +17,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Castle
+import androidx.compose.material.icons.filled.CrueltyFree
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.EmojiNature
+import androidx.compose.material.icons.filled.Forest
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.LocalFlorist
+import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Sailing
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -52,9 +62,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -65,6 +75,7 @@ import com.example.spades.RoundSummary
 import com.example.spades.SpadesEngine
 import com.example.spades.TrickPlay
 import com.example.ui.theme.LocalSpadesColors
+import kotlin.math.abs
 
 data class TableViewModelState(
     val title: String,
@@ -74,6 +85,7 @@ data class TableViewModelState(
     val phase: RoundPhase,
     val roundNumber: Int,
     val mySeatIndex: Int,
+    val seatUids: List<String>,
     val seatNames: List<String>,
     val seatIsBot: List<Boolean>,
     val seatBids: List<Int>,
@@ -91,6 +103,39 @@ data class TableViewModelState(
     val roundSummary: RoundSummary?,
     val recommendedBid: Int,
 )
+
+private val THEMED_AVATARS: List<Pair<ImageVector, String>> = listOf(
+    Icons.Default.Pets to "Animal",
+    Icons.Default.LocalFlorist to "Flower",
+    Icons.Default.Castle to "Castle",
+    Icons.Default.Forest to "Forest",
+    Icons.Default.AccountBalance to "Landmark",
+    Icons.Default.Sailing to "Clipper",
+    Icons.Default.Spa to "Lotus",
+    Icons.Default.Landscape to "Mountain",
+    Icons.Default.CrueltyFree to "Hare",
+    Icons.Default.EmojiNature to "Monarch",
+)
+
+private fun avatarForPlayer(seatUid: String, seatIndex: Int, isBot: Boolean): Pair<ImageVector, String> {
+    if (isBot) {
+        return when (seatIndex) {
+            1 -> Icons.Default.Pets to "Fox"
+            2 -> Icons.Default.LocalFlorist to "Lotus"
+            3 -> Icons.Default.Castle to "Castle"
+            else -> Icons.Default.Forest to "Pine"
+        }
+    }
+    val idx = abs(seatUid.hashCode()) % THEMED_AVATARS.size
+    return THEMED_AVATARS[idx]
+}
+
+private fun formatSeatDisplayName(rawName: String, isBot: Boolean): String {
+    if (isBot) return rawName
+    val trimmed = rawName.trim()
+    val first = trimmed.split(Regex("\\s+")).firstOrNull()?.takeIf { it.isNotEmpty() }
+    return first ?: trimmed
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -197,7 +242,7 @@ fun SpadesTableView(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -207,19 +252,29 @@ fun SpadesTableView(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
                 )
 
-                // Opponent / Partner Table Area + Center Trick Arena
+                // Opponent / Partner Table Area + Center Trick Arena (or Bidding Overlay)
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .widthIn(max = 600.dp)
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 2.dp),
                 ) {
                     if (state.mode == GameMode.DUEL_1V1) {
                         val oppSeat = relativeSeat(1)
+                        val oppIsBot = state.seatIsBot.getOrElse(oppSeat) { false }
+                        val (oppIcon, oppIconDesc) = avatarForPlayer(
+                            seatUid = state.seatUids.getOrElse(oppSeat) { "seat_$oppSeat" },
+                            seatIndex = oppSeat,
+                            isBot = oppIsBot,
+                        )
                         SeatBadge(
-                            name = state.seatNames.getOrElse(oppSeat) { "Opponent" },
-                            isBot = state.seatIsBot.getOrElse(oppSeat) { false },
+                            name = formatSeatDisplayName(
+                                state.seatNames.getOrElse(oppSeat) { "Opponent" },
+                                oppIsBot,
+                            ),
+                            avatarIcon = oppIcon,
+                            avatarLabel = oppIconDesc,
                             bid = state.seatBids.getOrElse(oppSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(oppSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(oppSeat) { 0 },
@@ -228,12 +283,14 @@ fun SpadesTableView(
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
 
-                        // Center Trick Arena (1v1)
                         TrickArena1v1(
                             mySeat = state.mySeatIndex,
                             oppSeat = oppSeat,
+                            oppLabel = formatSeatDisplayName(
+                                state.seatNames.getOrElse(oppSeat) { "Rival" },
+                                oppIsBot,
+                            ),
                             trickPlays = state.currentTrick,
-                            statusBanner = state.statusBanner,
                             modifier = Modifier.align(Alignment.Center),
                         )
                     } else {
@@ -241,9 +298,19 @@ fun SpadesTableView(
                         val northSeat = relativeSeat(2)
                         val eastSeat = relativeSeat(3)
 
+                        val northBot = state.seatIsBot.getOrElse(northSeat) { false }
+                        val (northIcon, northIconDesc) = avatarForPlayer(
+                            state.seatUids.getOrElse(northSeat) { "seat_$northSeat" },
+                            northSeat,
+                            northBot,
+                        )
                         SeatBadge(
-                            name = state.seatNames.getOrElse(northSeat) { "Partner" },
-                            isBot = state.seatIsBot.getOrElse(northSeat) { false },
+                            name = formatSeatDisplayName(
+                                state.seatNames.getOrElse(northSeat) { "Partner" },
+                                northBot,
+                            ),
+                            avatarIcon = northIcon,
+                            avatarLabel = northIconDesc,
                             bid = state.seatBids.getOrElse(northSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(northSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(northSeat) { 0 },
@@ -252,9 +319,19 @@ fun SpadesTableView(
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
 
+                        val westBot = state.seatIsBot.getOrElse(westSeat) { false }
+                        val (westIcon, westIconDesc) = avatarForPlayer(
+                            state.seatUids.getOrElse(westSeat) { "seat_$westSeat" },
+                            westSeat,
+                            westBot,
+                        )
                         SeatBadge(
-                            name = state.seatNames.getOrElse(westSeat) { "West" },
-                            isBot = state.seatIsBot.getOrElse(westSeat) { false },
+                            name = formatSeatDisplayName(
+                                state.seatNames.getOrElse(westSeat) { "West" },
+                                westBot,
+                            ),
+                            avatarIcon = westIcon,
+                            avatarLabel = westIconDesc,
                             bid = state.seatBids.getOrElse(westSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(westSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(westSeat) { 0 },
@@ -263,9 +340,19 @@ fun SpadesTableView(
                             modifier = Modifier.align(Alignment.CenterStart),
                         )
 
+                        val eastBot = state.seatIsBot.getOrElse(eastSeat) { false }
+                        val (eastIcon, eastIconDesc) = avatarForPlayer(
+                            state.seatUids.getOrElse(eastSeat) { "seat_$eastSeat" },
+                            eastSeat,
+                            eastBot,
+                        )
                         SeatBadge(
-                            name = state.seatNames.getOrElse(eastSeat) { "East" },
-                            isBot = state.seatIsBot.getOrElse(eastSeat) { false },
+                            name = formatSeatDisplayName(
+                                state.seatNames.getOrElse(eastSeat) { "East" },
+                                eastBot,
+                            ),
+                            avatarIcon = eastIcon,
+                            avatarLabel = eastIconDesc,
                             bid = state.seatBids.getOrElse(eastSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(eastSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(eastSeat) { 0 },
@@ -280,44 +367,61 @@ fun SpadesTableView(
                             northSeat = northSeat,
                             eastSeat = eastSeat,
                             trickPlays = state.currentTrick,
-                            statusBanner = state.statusBanner,
                             modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+
+                    // Bidding panel sits in the center arena so all 13 cards in hand remain 100% visible!
+                    this@Column.AnimatedVisibility(
+                        visible = state.phase == RoundPhase.BIDDING && isMyTurn,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        BiddingPanel(
+                            recommendedBid = state.recommendedBid,
+                            onBidSelected = onBidSelected,
                         )
                     }
                 }
 
-                // My Seat Status + Interactive Bid/Hand Area
+                // My Seat Status + Full-Visibility Hand Grid (Zero horizontal scroll in portrait!)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .widthIn(max = 640.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // My seat pill + status banner
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val myBid = state.seatBids.getOrElse(state.mySeatIndex) { -1 }
                         val myTricks = state.seatTricks.getOrElse(state.mySeatIndex) { 0 }
+                        val myFirstName = formatSeatDisplayName(
+                            state.seatNames.getOrElse(state.mySeatIndex) { "You" },
+                            isBot = false,
+                        )
                         Surface(
                             color = if (isMyTurn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(
                                 width = if (isMyTurn) 1.5.dp else 1.dp,
                                 color = if (isMyTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             ),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = state.seatNames.getOrElse(state.mySeatIndex) { "You" },
+                                    text = myFirstName,
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (isMyTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 )
@@ -339,50 +443,23 @@ fun SpadesTableView(
                                 color = MaterialTheme.colorScheme.secondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
                     }
 
-                    // Bidding panel when it's our turn to bid
-                    AnimatedVisibility(
-                        visible = state.phase == RoundPhase.BIDDING && isMyTurn,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        BiddingPanel(
-                            recommendedBid = state.recommendedBid,
-                            onBidSelected = onBidSelected,
-                            modifier = Modifier.padding(vertical = 6.dp),
-                        )
-                    }
-
-                    // Player's Hand
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy((-14).dp),
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        state.myHand.forEach { card ->
-                            val isPlayable = state.phase == RoundPhase.PLAYING && isMyTurn && card in legalHand
-                            PlayingCardView(
-                                card = card,
-                                playable = if (state.phase == RoundPhase.PLAYING && isMyTurn) isPlayable else true,
-                                highlighted = isPlayable,
-                                onClick = if (isPlayable) {
-                                    { onCardPlayed(card) }
-                                } else null,
-                            )
-                        }
-                    }
+
+                    // Two-row adaptive hand layout: shows ALL cards in portrait without horizontal scrolling!
+                    AllCardsHandView(
+                        hand = state.myHand,
+                        isPlayingTurn = state.phase == RoundPhase.PLAYING && isMyTurn,
+                        legalHand = legalHand,
+                        onCardPlayed = onCardPlayed,
+                    )
                 }
             }
 
-            // Round Over / Match Over Modal Overlay
             if (state.phase == RoundPhase.ROUND_OVER || state.phase == RoundPhase.MATCH_OVER) {
                 RoundOrMatchResultOverlay(
                     state = state,
@@ -396,6 +473,82 @@ fun SpadesTableView(
 
     if (showRulesDialog) {
         SpadesRulesDialog(onDismiss = { showRulesDialog = false })
+    }
+}
+
+@Composable
+private fun AllCardsHandView(
+    hand: List<Card>,
+    isPlayingTurn: Boolean,
+    legalHand: Set<Card>,
+    onCardPlayed: (Card) -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hand.isEmpty()) return@BoxWithConstraints
+
+        val gap = 4.dp
+        val useTwoRows = hand.size > 7
+        val topRowCount = if (useTwoRows) (hand.size + 1) / 2 else hand.size
+        val topRow = hand.take(topRowCount)
+        val bottomRow = if (useTwoRows) hand.drop(topRowCount) else emptyList()
+
+        val maxCardsInRow = topRowCount.coerceAtLeast(1)
+        val totalGaps = gap * (maxCardsInRow - 1)
+        val cardWidth = ((maxWidth - 4.dp - totalGaps) / maxCardsInRow).coerceIn(42.dp, 64.dp)
+        val cardHeight = (cardWidth * 1.40f).coerceIn(60.dp, 90.dp)
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                topRow.forEach { card ->
+                    val isPlayable = isPlayingTurn && card in legalHand
+                    PlayingCardView(
+                        card = card,
+                        width = cardWidth,
+                        height = cardHeight,
+                        playable = if (isPlayingTurn) isPlayable else true,
+                        highlighted = isPlayable,
+                        onClick = if (isPlayable) {
+                            { onCardPlayed(card) }
+                        } else null,
+                    )
+                }
+            }
+
+            if (bottomRow.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    bottomRow.forEach { card ->
+                        val isPlayable = isPlayingTurn && card in legalHand
+                        PlayingCardView(
+                            card = card,
+                            width = cardWidth,
+                            height = cardHeight,
+                            playable = if (isPlayingTurn) isPlayable else true,
+                            highlighted = isPlayable,
+                            onClick = if (isPlayable) {
+                                { onCardPlayed(card) }
+                            } else null,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -427,7 +580,7 @@ private fun ScoreboardBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -489,7 +642,8 @@ private fun TeamScoreChip(
 @Composable
 private fun SeatBadge(
     name: String,
-    isBot: Boolean,
+    avatarIcon: ImageVector,
+    avatarLabel: String,
     bid: Int,
     tricks: Int,
     cardCount: Int,
@@ -498,7 +652,7 @@ private fun SeatBadge(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.padding(4.dp),
+        modifier = modifier.padding(2.dp),
         shape = RoundedCornerShape(14.dp),
         color = if (isTurn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
         border = BorderStroke(
@@ -511,20 +665,30 @@ private fun SeatBadge(
         ),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                if (isBot) {
-                    Icon(
-                        imageVector = Icons.Default.SmartToy,
-                        contentDescription = "Bot",
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.secondary,
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = if (isPartner) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    modifier = Modifier.size(22.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = avatarIcon,
+                            contentDescription = avatarLabel,
+                            modifier = Modifier.size(14.dp),
+                            tint = if (isTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary,
+                        )
+                    }
                 }
                 Text(
                     text = name,
@@ -543,7 +707,7 @@ private fun SeatBadge(
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     repeat(cardCount.coerceAtMost(4)) {
-                        CardBackView(width = 12.dp, height = 17.dp)
+                        CardBackView(width = 11.dp, height = 15.dp)
                     }
                     if (cardCount > 4) {
                         Text(
@@ -563,8 +727,8 @@ private fun SeatBadge(
 private fun TrickArena1v1(
     mySeat: Int,
     oppSeat: Int,
+    oppLabel: String,
     trickPlays: List<TrickPlay>,
-    statusBanner: String,
     modifier: Modifier = Modifier,
 ) {
     val myPlay = trickPlays.firstOrNull { it.seatIndex == mySeat }
@@ -573,16 +737,16 @@ private fun TrickArena1v1(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (oppPlay != null) {
-            PlayingCardView(card = oppPlay.card, width = 62.dp, height = 90.dp)
+            PlayingCardView(card = oppPlay.card, width = 56.dp, height = 80.dp)
         } else {
-            EmptyTrickSlot(label = "Rival")
+            EmptyTrickSlot(label = oppLabel)
         }
 
         if (myPlay != null) {
-            PlayingCardView(card = myPlay.card, width = 62.dp, height = 90.dp)
+            PlayingCardView(card = myPlay.card, width = 56.dp, height = 80.dp)
         } else {
             EmptyTrickSlot(label = "You")
         }
@@ -596,7 +760,6 @@ private fun TrickArena2v2(
     northSeat: Int,
     eastSeat: Int,
     trickPlays: List<TrickPlay>,
-    statusBanner: String,
     modifier: Modifier = Modifier,
 ) {
     val myPlay = trickPlays.firstOrNull { it.seatIndex == mySeat }
@@ -607,32 +770,32 @@ private fun TrickArena2v2(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         if (northPlay != null) {
-            PlayingCardView(card = northPlay.card, width = 54.dp, height = 78.dp)
+            PlayingCardView(card = northPlay.card, width = 48.dp, height = 68.dp)
         } else {
             EmptyTrickSlot(label = "N", small = true)
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (westPlay != null) {
-                PlayingCardView(card = westPlay.card, width = 54.dp, height = 78.dp)
+                PlayingCardView(card = westPlay.card, width = 48.dp, height = 68.dp)
             } else {
                 EmptyTrickSlot(label = "W", small = true)
             }
             if (eastPlay != null) {
-                PlayingCardView(card = eastPlay.card, width = 54.dp, height = 78.dp)
+                PlayingCardView(card = eastPlay.card, width = 48.dp, height = 68.dp)
             } else {
                 EmptyTrickSlot(label = "E", small = true)
             }
         }
 
         if (myPlay != null) {
-            PlayingCardView(card = myPlay.card, width = 54.dp, height = 78.dp)
+            PlayingCardView(card = myPlay.card, width = 48.dp, height = 68.dp)
         } else {
             EmptyTrickSlot(label = "You", small = true)
         }
@@ -643,18 +806,20 @@ private fun TrickArena2v2(
 private fun EmptyTrickSlot(label: String, small: Boolean = false) {
     Surface(
         modifier = Modifier.size(
-            width = if (small) 54.dp else 62.dp,
-            height = if (small) 78.dp else 90.dp,
+            width = if (small) 48.dp else 56.dp,
+            height = if (small) 68.dp else 80.dp,
         ),
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(9.dp),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(2.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -669,8 +834,9 @@ private fun BiddingPanel(
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -864,7 +1030,7 @@ private fun RoundOrMatchResultOverlay(
 
 @Composable
 private fun SpadesRulesDialog(onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
+    AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("How to Play Spades", style = MaterialTheme.typography.headlineSmall) },
         text = {

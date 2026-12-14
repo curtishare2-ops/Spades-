@@ -143,6 +143,7 @@ val copyDebugApk by tasks.registering {
   val apkFile = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
   val destFile = rootProject.layout.projectDirectory.file("app-debug.apk")
   outputs.file(destFile)
+  outputs.upToDateWhen { false }
   doLast {
     val src = apkFile.get().asFile
     if (src.exists()) {

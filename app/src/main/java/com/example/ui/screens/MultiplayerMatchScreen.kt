@@ -412,6 +412,7 @@ private fun ActiveMultiplayerTable(
         phase = phase,
         roundNumber = match.roundNumber,
         mySeatIndex = mySeat,
+        seatUids = match.seatUids,
         seatNames = match.seatNames,
         seatIsBot = match.seatUids.map { it.startsWith("BOT_") },
         seatBids = match.seatBids,
