@@ -3,9 +3,11 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,13 +22,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -42,7 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -52,10 +55,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.auth.GoogleSignInButton
 import com.example.spades.GameMode
-import com.example.ui.components.PlayingCardView
-import com.example.spades.Card
-import com.example.spades.Rank
-import com.example.spades.Suit
+import com.example.ui.components.CartoonAnimal
+import com.example.ui.components.CartoonAnimalAvatar
+import com.example.ui.components.CartoonButton
+import com.example.ui.components.CartoonCard
+import com.example.ui.components.CartoonPillChip
 import com.example.ui.theme.LocalSpadesColors
 import kotlinx.coroutines.launch
 
@@ -64,7 +68,7 @@ fun WelcomeAuthScreen(
     onAuthSuccess: () -> Unit,
     onPlaySolo: (GameMode, Int) -> Unit,
 ) {
-    val spadesColors = LocalSpadesColors.current
+    val colors = LocalSpadesColors.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var selectedMode by remember { mutableStateOf(GameMode.PARTNERSHIP_2V2) }
@@ -79,21 +83,30 @@ fun WelcomeAuthScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Hero Felt Banner
+            // Bright Storybook Hero Banner with thick espresso outline & offset shadow
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
-                    .height(210.dp)
-                    .clip(RoundedCornerShape(24.dp)),
+                    .height(215.dp)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = colors.cartoonInk.copy(alpha = 0.28f),
+                            topLeft = Offset(0f, 5.dp.toPx()),
+                            size = size,
+                            cornerRadius = CornerRadius(26.dp.toPx(), 26.dp.toPx()),
+                        )
+                    }
+                    .clip(RoundedCornerShape(26.dp))
+                    .border(3.dp, colors.cartoonInk, RoundedCornerShape(26.dp)),
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_club_banner),
-                    contentDescription = "Spades Club felt tabletop banner",
+                    painter = painterResource(id = R.drawable.img_cartoon_hero),
+                    contentDescription = "Sunny cartoon Spades tabletop",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -103,28 +116,13 @@ fun WelcomeAuthScreen(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    spadesColors.feltDeep.copy(alpha = 0.25f),
-                                    MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
+                                    Color.Transparent,
+                                    colors.cartoonInk.copy(alpha = 0.72f),
                                 )
                             )
                         )
-                        .padding(20.dp),
+                        .padding(18.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.align(Alignment.TopEnd),
-                        horizontalArrangement = Arrangement.spacedBy((-10).dp),
-                    ) {
-                        PlayingCardView(
-                            card = Card(Rank.ACE, Suit.SPADES),
-                            width = 50.dp,
-                            height = 72.dp,
-                        )
-                        PlayingCardView(
-                            card = Card(Rank.KING, Suit.HEARTS),
-                            width = 50.dp,
-                            height = 72.dp,
-                        )
-                    }
                     Column(
                         modifier = Modifier.align(Alignment.BottomStart),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -132,165 +130,175 @@ fun WelcomeAuthScreen(
                         Text(
                             text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.displaySmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = colors.goldAccent,
                         )
                         Text(
                             text = stringResource(R.string.tagline_club),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = Color.White,
                         )
                     }
                 }
             }
 
-            // Multiplayer & Friends with Google Sign-In
-            Card(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            // Cute Animal Crew Strip
+            Row(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 460.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                CartoonAnimalAvatar(CartoonAnimal.SHIBA, size = 48.dp, isTurn = false)
+                CartoonAnimalAvatar(CartoonAnimal.FOX, size = 48.dp, isTurn = false)
+                CartoonAnimalAvatar(CartoonAnimal.OWL, size = 48.dp, isTurn = false)
+                CartoonAnimalAvatar(CartoonAnimal.BEAR, size = 48.dp, isTurn = false)
+            }
+
+            // Offline Single Player vs Bot Card (Fastest way to jump right in!)
+            CartoonCard(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentPadding = PaddingValues(18.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.greenSoft,
+                        border = BorderStroke(2.dp, colors.cartoonInk),
+                        modifier = Modifier.size(44.dp),
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Groups,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "Multiplayer & Friends",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(
-                                text = "Find friends by code or Google email and play live tables",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.SmartToy,
+                                contentDescription = null,
+                                tint = colors.greenDark,
                             )
                         }
                     }
+                    Column {
+                        Text(
+                            text = "Play Solo vs Bots",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.cartoonInk,
+                        )
+                        Text(
+                            text = "Jump straight into a sunny game offline!",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.inkMuted,
+                        )
+                    }
+                }
 
-                    GoogleSignInButton(
-                        onAuthSuccess = onAuthSuccess,
-                        onAuthError = { message ->
-                            scope.launch { snackbarHostState.showSnackbar(message) }
-                        },
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CartoonPillChip(
+                        text = "2v2 Teams",
+                        selected = selectedMode == GameMode.PARTNERSHIP_2V2,
+                        onClick = { selectedMode = GameMode.PARTNERSHIP_2V2 },
+                        selectedColor = colors.skyAccent,
+                        leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.weight(1f).testTag("welcome_mode_2v2"),
+                    )
+                    CartoonPillChip(
+                        text = "1v1 Duel",
+                        selected = selectedMode == GameMode.DUEL_1V1,
+                        onClick = { selectedMode = GameMode.DUEL_1V1 },
+                        selectedColor = colors.skyAccent,
+                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        modifier = Modifier.weight(1f).testTag("welcome_mode_1v1"),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(250, 500).forEach { pts ->
+                        CartoonPillChip(
+                            text = "Play to $pts",
+                            selected = selectedTarget == pts,
+                            onClick = { selectedTarget = pts },
+                            selectedColor = colors.goldAccent,
+                            selectedTextColor = colors.cartoonInk,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                CartoonButton(
+                    onClick = { onPlaySolo(selectedMode, selectedTarget) },
+                    containerColor = colors.greenAccent,
+                    shadowColor = colors.greenDark,
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("welcome_play_solo_button"),
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null)
+                    Text(
+                        text = "  " + stringResource(R.string.play_solo_offline),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
                     )
                 }
             }
 
-            // Offline Single Player vs Bot
-            Card(
+            // Multiplayer & Friends with Google Sign-In Card
+            CartoonCard(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                containerColor = colors.goldSoft,
+                contentPadding = PaddingValues(18.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.SmartToy,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
-                        }
-                        Column {
-                            Text(
-                                text = "Quick Solo vs Bot",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                            Text(
-                                text = "Play immediately offline against smart Spades bots",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            selected = selectedMode == GameMode.PARTNERSHIP_2V2,
-                            onClick = { selectedMode = GameMode.PARTNERSHIP_2V2 },
-                            label = { Text("2v2 Partnership") },
-                            leadingIcon = { Icon(Icons.Default.Groups, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            modifier = Modifier.weight(1f).testTag("welcome_mode_2v2"),
-                        )
-                        FilterChip(
-                            selected = selectedMode == GameMode.DUEL_1V1,
-                            onClick = { selectedMode = GameMode.DUEL_1V1 },
-                            label = { Text("1v1 vs Bot") },
-                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            modifier = Modifier.weight(1f).testTag("welcome_mode_1v1"),
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(250, 500).forEach { pts ->
-                            FilterChip(
-                                selected = selectedTarget == pts,
-                                onClick = { selectedTarget = pts },
-                                label = { Text("Play to $pts") },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = { onPlaySolo(selectedMode, selectedTarget) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("welcome_play_solo_button"),
+                    Surface(
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+                        color = colors.cardIvory,
+                        border = BorderStroke(2.dp, colors.cartoonInk),
+                        modifier = Modifier.size(44.dp),
                     ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Groups,
+                                contentDescription = null,
+                                tint = colors.skyDark,
+                            )
+                        }
+                    }
+                    Column {
                         Text(
-                            text = stringResource(R.string.play_solo_offline),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.secondary,
+                            text = "Play With Friends",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = colors.cartoonInk,
+                        )
+                        Text(
+                            text = "Sign in with Google to find friends & host tables",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.inkMuted,
                         )
                     }
                 }
+
+                GoogleSignInButton(
+                    onAuthSuccess = onAuthSuccess,
+                    onAuthError = { message ->
+                        scope.launch { snackbarHostState.showSnackbar(message) }
+                    },
+                )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Nil bids • 10-bag penalties • Trump validation",
+                text = "Nil bids • 10-bag penalties • Easy one-tap play",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.inkMuted,
                 textAlign = TextAlign.Center,
             )
         }

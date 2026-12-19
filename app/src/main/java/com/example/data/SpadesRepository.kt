@@ -550,9 +550,11 @@ class SpadesRepository(
             val updatedSeatUids = match.seatUids.mapIndexed { idx, s ->
                 if (s == "OPEN") "BOT_$idx" else s
             }
-            val botTitles = listOf("Pine Bot", "Fox Bot", "Lotus Bot", "Castle Bot")
             val updatedSeatNames = match.seatNames.mapIndexed { idx, name ->
-                if (match.seatUids.getOrNull(idx) == "OPEN") botTitles.getOrElse(idx) { "Bot $idx" } else name
+                if (match.seatUids.getOrNull(idx) == "OPEN") {
+                    val botNumber = match.seatUids.take(idx + 1).count { it == "OPEN" }
+                    "Bot $botNumber"
+                } else name
             }
             val hands = SpadesEngine.dealHands(mode)
             val handsMap = hands.mapIndexed { idx, cards -> idx.toString() to cards.map { it.code } }.toMap()

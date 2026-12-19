@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/spades_app_icon"
+        android:drawable="@drawable/cartoon_spades_icon"
         android:gravity="center" />
 </layer-list>

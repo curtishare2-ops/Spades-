@@ -192,42 +192,42 @@ fun GoogleSignInButton(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
+    val colors = com.example.ui.theme.LocalSpadesColors.current
 
-    Button(
+    com.example.ui.components.CartoonButton(
         onClick = {
-            isLoading = true
-            onGoogleSignInClicked(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {
-                    isLoading = false
-                    onAuthSuccess()
-                },
-                onAuthError = { msg ->
-                    isLoading = false
-                    onAuthError(msg)
-                },
-                scope = scope,
-                onAuthCancelled = { isLoading = false },
-            )
+            if (!isLoading) {
+                isLoading = true
+                onGoogleSignInClicked(
+                    context = context,
+                    credentialManager = credentialManager,
+                    onAuthSuccess = {
+                        isLoading = false
+                        onAuthSuccess()
+                    },
+                    onAuthError = { msg ->
+                        isLoading = false
+                        onAuthError(msg)
+                    },
+                    scope = scope,
+                    onAuthCancelled = { isLoading = false },
+                )
+            }
         },
         enabled = !isLoading,
+        containerColor = colors.goldAccent,
+        shadowColor = colors.goldDark,
+        contentColor = colors.cartoonInk,
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .height(54.dp)
             .testTag("google_sign_in_button"),
-        shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
     ) {
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = MaterialTheme.colorScheme.onPrimary,
-                strokeWidth = 2.dp,
+                color = colors.cartoonInk,
+                strokeWidth = 2.5.dp,
             )
         } else {
             Row(
@@ -237,11 +237,11 @@ fun GoogleSignInButton(
                 Icon(
                     imageVector = Icons.Default.AccountCircle,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(22.dp),
                 )
                 Text(
                     text = stringResource(R.string.sign_in_with_google),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleMedium,
                 )
             }
         }

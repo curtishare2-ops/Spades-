@@ -21,9 +21,9 @@ class SoloSpadesViewModel(
     fun startNewMatch(mode: GameMode, targetScore: Int) {
         botJob?.cancel()
         val seatNames = if (mode == GameMode.DUEL_1V1) {
-            listOf("You", "Fox Bot")
+            listOf("You", "Bot 1")
         } else {
-            listOf("You", "Fox Bot", "Lotus Bot", "Castle Bot")
+            listOf("You", "Bot 1", "Bot 2", "Bot 3")
         }
         val hands = SpadesEngine.dealHands(mode)
         val dealer = 0
@@ -154,7 +154,7 @@ class SoloSpadesViewModel(
             )
             botJob?.cancel()
             botJob = viewModelScope.launch {
-                delay(900L)
+                delay(1250L)
                 resolveCompletedTrick()
             }
         }
