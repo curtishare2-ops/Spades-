@@ -1,8 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/cartoon_spades_icon"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner gold emblem ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E9C46A"
+        android:strokeWidth="1.8"
+        android:strokeAlpha="0.55"
+        android:pathData="M54,25A29,29 0 1,1 53.9,25z" />
+    <!-- Minimalist crisp white/gold spade mark -->
+    <path
+        android:fillColor="#ECF4F2"
+        android:pathData="M54,31C54,31 35,47.5 35,59C35,65.2 39.8,69.5 45.4,69.5C48.8,69.5 51.4,67.8 52.8,65.6C52.5,69.5 50.8,73 47.4,75.8L60.6,75.8C57.2,73 55.5,69.5 55.2,65.6C56.6,67.8 59.2,69.5 62.6,69.5C68.2,69.5 73,65.2 73,59C73,47.5 54,31 54,31Z" />
+    <!-- Gold geometric diamond accent -->
+    <path
+        android:fillColor="#E9C46A"
+        android:pathData="M54,50 L58,55.5 L54,61 L50,55.5 Z" />
+</vector>

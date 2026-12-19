@@ -20,17 +20,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -58,38 +61,46 @@ fun PlayingCardView(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = LocalSpadesColors.current
-    val suitColor = if (card.suit.isRed) colors.inkRedSuit else colors.inkBlackSuit
+    val suitColor = if (card.suit.isRed) colors.suitRubyInk else colors.suitDarkInk
+
     val animatedLift by animateDpAsState(
         targetValue = liftOffset,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
         label = "card_lift",
     )
     val animatedScale by animateFloatAsState(
-        targetValue = if (highlighted || winningGlow) 1.07f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 420f),
+        targetValue = if (highlighted || winningGlow) 1.05f else 1f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
         label = "card_scale",
     )
 
-    val cardBg = if (dimmed) colors.cardDim else colors.cardIvory
+    val cornerRadius = if (width >= 56.dp) 10.dp else 8.dp
+    val cornerShape = RoundedCornerShape(cornerRadius)
+    val cardBg = if (dimmed) colors.cardFaceDim else colors.cardFace
     val borderColor = when {
         winningGlow -> colors.goldAccent
-        highlighted -> colors.goldAccent
-        else -> colors.cardBorder
+        highlighted -> colors.emeraldAccent
+        else -> colors.cardEdge
     }
-    val borderWidth = if (highlighted || winningGlow) 3.dp else 2.2.dp
-    val cornerShape = RoundedCornerShape(if (width >= 56.dp) 12.dp else 10.dp)
+    val borderWidth = if (highlighted || winningGlow) 2.dp else 1.dp
+    val elevation = when {
+        winningGlow -> 10.dp
+        highlighted -> 9.dp
+        dimmed -> 1.dp
+        else -> 4.dp
+    }
 
     val rankFont = when {
         width >= 66.dp -> 17.sp
         width >= 56.dp -> 15.sp
-        width >= 48.dp -> 14.sp
+        width >= 48.dp -> 13.5.sp
         else -> 12.sp
     }
     val suitCornerFont = when {
-        width >= 66.dp -> 15.sp
-        width >= 56.dp -> 14.sp
-        width >= 48.dp -> 12.sp
-        else -> 11.sp
+        width >= 66.dp -> 14.sp
+        width >= 56.dp -> 12.5.sp
+        width >= 48.dp -> 11.5.sp
+        else -> 10.sp
     }
     val centerFont = when {
         width >= 66.dp -> 30.sp
@@ -103,7 +114,11 @@ fun PlayingCardView(
     val description = "${card.rank.label} of ${card.suit.name.lowercase()}"
     val interactionSource = remember { MutableInteractionSource() }
 
-    Box(
+    Surface(
+        shape = cornerShape,
+        color = cardBg,
+        border = BorderStroke(borderWidth, borderColor),
+        shadowElevation = elevation,
         modifier = modifier
             .offset(y = animatedLift)
             .size(width = width, height = height)
@@ -111,32 +126,15 @@ fun PlayingCardView(
                 scaleX = animatedScale
                 scaleY = animatedScale
             }
-            .drawBehind {
-                val cr = (if (width >= 56.dp) 12.dp else 10.dp).toPx()
-                if (winningGlow || highlighted) {
-                    drawRoundRect(
-                        color = colors.goldAccent.copy(alpha = 0.55f),
-                        topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
-                        size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
-                        cornerRadius = CornerRadius(cr + 3.dp.toPx(), cr + 3.dp.toPx()),
-                    )
-                }
-                // Playful thick cartoon drop shadow
-                drawRoundRect(
-                    color = colors.cartoonInk.copy(alpha = if (dimmed) 0.16f else 0.30f),
-                    topLeft = Offset(1.dp.toPx(), 3.5.dp.toPx()),
-                    size = Size(size.width, size.height),
-                    cornerRadius = CornerRadius(cr, cr),
-                )
-            }
-            .alpha(if (dimmed) 0.72f else 1f)
+            .alpha(if (dimmed) 0.62f else 1f)
+            .clip(cornerShape)
             .semantics { contentDescription = description }
             .testTag("card_${card.code}")
             .let { base ->
                 if (onClick != null && playable) {
                     base.clickable(
                         interactionSource = interactionSource,
-                        indication = null,
+                        indication = ripple(bounded = true, color = colors.emeraldAccent),
                         onClick = onClick,
                     )
                 } else {
@@ -144,79 +142,89 @@ fun PlayingCardView(
                 }
             },
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = cornerShape,
-            color = cardBg,
-            border = BorderStroke(borderWidth, borderColor),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        if (!dimmed) Color.White.copy(alpha = 0.35f) else Color.Transparent
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        if (!dimmed) {
+                            listOf(Color.White, cardBg)
+                        } else {
+                            listOf(cardBg, cardBg)
+                        }
                     )
-                    .padding(horizontal = padH, vertical = padV),
-            ) {
-                // Crisp high-contrast top-left corner index (always visible in fan!)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.align(Alignment.TopStart),
-                ) {
-                    Text(
-                        text = card.rank.label,
-                        color = suitColor,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = rankFont,
-                            fontWeight = FontWeight.Bold,
-                            lineHeight = rankFont,
-                        ),
-                    )
-                    Text(
-                        text = card.suit.symbol,
-                        color = suitColor,
-                        fontSize = suitCornerFont,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = suitCornerFont,
-                    )
-                }
-
-                // Bold center watermark pip
-                Text(
-                    text = if (card.rank.value >= 11) card.rank.label else card.suit.symbol,
-                    color = if (card.suit == Suit.SPADES && card.rank.value == 14) {
-                        colors.cartoonInk
-                    } else {
-                        suitColor.copy(alpha = if (dimmed) 0.55f else 0.92f)
-                    },
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontSize = centerFont,
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = centerFont,
-                    ),
-                    modifier = Modifier.align(Alignment.Center).offset(y = 2.dp),
                 )
+                .padding(horizontal = padH, vertical = padV),
+        ) {
+            // Crisp high-contrast top-left index (always readable in hand fan)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.align(Alignment.TopStart),
+            ) {
+                Text(
+                    text = card.rank.label,
+                    color = suitColor,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = rankFont,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = rankFont,
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    text = card.suit.symbol,
+                    color = suitColor,
+                    fontSize = suitCornerFont,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = suitCornerFont,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
 
-                // Subtle bottom-right mini corner
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(1.dp),
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                ) {
-                    Text(
-                        text = card.suit.symbol,
-                        color = suitColor.copy(alpha = 0.85f),
+            // Minimalist centered rank/suit watermark
+            Text(
+                text = if (card.rank.value >= 11) card.rank.label else card.suit.symbol,
+                color = if (card.suit == Suit.SPADES && card.rank.value == 14) {
+                    colors.suitDarkInk
+                } else {
+                    suitColor.copy(alpha = if (dimmed) 0.55f else 0.90f)
+                },
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontSize = centerFont,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = centerFont,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.align(Alignment.Center).offset(y = 2.dp),
+            )
+
+            // Subtle mirrored bottom-right corner mark
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                modifier = Modifier.align(Alignment.BottomEnd),
+            ) {
+                Text(
+                    text = card.suit.symbol,
+                    color = suitColor.copy(alpha = 0.72f),
+                    fontSize = if (width >= 56.dp) 10.sp else 8.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    text = card.rank.label,
+                    color = suitColor.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = if (width >= 56.dp) 10.sp else 8.sp,
-                    )
-                    Text(
-                        text = card.rank.label,
-                        color = suitColor.copy(alpha = 0.85f),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = if (width >= 56.dp) 10.sp else 8.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                    )
-                }
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }
@@ -225,44 +233,42 @@ fun PlayingCardView(
 @Composable
 fun CardBackView(
     modifier: Modifier = Modifier,
-    width: Dp = 32.dp,
-    height: Dp = 44.dp,
+    width: Dp = 28.dp,
+    height: Dp = 40.dp,
 ) {
     val colors = LocalSpadesColors.current
-    Box(
+    Surface(
         modifier = modifier
             .size(width = width, height = height)
-            .drawBehind {
-                drawRoundRect(
-                    color = colors.cartoonInk.copy(alpha = 0.28f),
-                    topLeft = Offset(1.dp.toPx(), 2.dp.toPx()),
-                    size = size,
-                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                )
-            },
+            .shadow(2.dp, RoundedCornerShape(5.dp)),
+        shape = RoundedCornerShape(5.dp),
+        color = colors.cardBackPrimary,
+        border = BorderStroke(1.dp, colors.goldAccent.copy(alpha = 0.5f)),
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(6.dp),
-            color = colors.cardBackPrimary,
-            border = BorderStroke(1.8.dp, colors.cartoonInk),
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(2.dp),
         ) {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(2.5.dp),
-            ) {
-                drawRoundRect(
-                    color = Color.White.copy(alpha = 0.72f),
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    style = Stroke(width = 1.4.dp.toPx()),
-                )
-                drawCircle(
-                    color = colors.goldAccent.copy(alpha = 0.85f),
-                    radius = size.minDimension * 0.22f,
-                    center = Offset(size.width / 2f, size.height / 2f),
-                )
+            drawRoundRect(
+                color = colors.goldAccent.copy(alpha = 0.35f),
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                style = Stroke(width = 0.8.dp.toPx()),
+            )
+            // Subtle central geometric diamond lattice mark
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val rx = size.width * 0.24f
+            val ry = size.height * 0.22f
+            val diamond = Path().apply {
+                moveTo(cx, cy - ry)
+                lineTo(cx + rx, cy)
+                lineTo(cx, cy + ry)
+                lineTo(cx - rx, cy)
+                close()
             }
+            drawPath(diamond, color = colors.cardBackAccent)
+            drawPath(diamond, color = colors.goldAccent.copy(alpha = 0.6f), style = Stroke(0.8.dp.toPx()))
         }
     }
 }

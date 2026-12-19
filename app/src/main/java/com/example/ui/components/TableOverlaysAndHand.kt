@@ -2,16 +2,13 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,13 +22,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,9 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -57,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,20 +61,18 @@ import com.example.spades.Card
 import com.example.spades.GameMode
 import com.example.spades.RoundPhase
 import com.example.ui.theme.LocalSpadesColors
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Dynamically fanned single-arc hand that guarantees ALL cards (13 down to 1)
- * remain 100% visible without clipping or horizontal scrolling on mobile and desktop.
- * Supports hover lift (desktop/mouse) and tap-to-preview + tap-again-to-play (touch).
+ * Dynamically calculated single-arc hand guaranteeing ALL cards (13 down to 1)
+ * remain 100% visible with zero clipping or horizontal scrolling on phone and desktop.
+ * Supports smooth hover lift (mouse/trackpad) and tap-to-preview + tap-again-to-play (touch).
  */
 @Composable
-fun FannedCartoonHand(
+fun FannedSpadesHand(
     hand: List<Card>,
     roundNumber: Int,
     isPlayingTurn: Boolean,
-    mustFollowSuit: Boolean,
     legalHand: Set<Card>,
     onCardPlayed: (Card) -> Unit,
     modifier: Modifier = Modifier,
@@ -88,13 +81,13 @@ fun FannedCartoonHand(
     var previewCard by remember(hand, isPlayingTurn) { mutableStateOf<Card?>(null) }
     var hoveredCard by remember { mutableStateOf<Card?>(null) }
 
-    // Smooth bouncy deal animation per round
+    // Snappy Material deal animation on new round
     val dealProgress = remember(roundNumber) { Animatable(0f) }
     LaunchedEffect(roundNumber) {
         dealProgress.snapTo(0f)
         dealProgress.animateTo(
             targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         )
     }
 
@@ -104,31 +97,39 @@ fun FannedCartoonHand(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Gentle floating play prompt when a card is tapped to preview
+        // Subtle single-line confirmation chip when a card is tapped to preview
         AnimatedVisibility(
             visible = activePreview != null,
-            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.9f),
-            exit = fadeOut(tween(120)),
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.94f),
+            exit = fadeOut(tween(100)),
         ) {
             activePreview?.let { selected ->
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.goldAccent,
-                    border = BorderStroke(2.dp, colors.cartoonInk),
+                    onClick = {
+                        previewCard = null
+                        onCardPlayed(selected)
+                    },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 4.dp,
                     modifier = Modifier
                         .padding(bottom = 4.dp)
-                        .clickable {
-                            previewCard = null
-                            onCardPlayed(selected)
-                        }
+                        .height(34.dp)
                         .testTag("confirm_play_card_chip"),
                 ) {
-                    Text(
-                        text = "Tap ${selected.displayName} again to play!",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.cartoonInk,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Play ${selected.displayName}",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -136,17 +137,19 @@ fun FannedCartoonHand(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(126.dp),
+                .height(124.dp),
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (hand.isEmpty()) return@BoxWithConstraints
 
+            val containerMaxHeight = maxHeight
             val count = hand.size
             val usableWidth = (maxWidth - 12.dp).coerceAtLeast(240.dp)
-            // Dynamic card size scales up as hand gets smaller and on wider tablets/desktop
+
+            // Dynamic card dimensions scaling smoothly with viewport width and remaining cards
             val cardWidth = when {
-                usableWidth >= 620.dp -> (usableWidth * 0.125f).coerceIn(66.dp, 86.dp)
-                usableWidth >= 460.dp -> (usableWidth * 0.145f).coerceIn(58.dp, 76.dp)
+                usableWidth >= 620.dp -> (usableWidth * 0.12f).coerceIn(66.dp, 86.dp)
+                usableWidth >= 460.dp -> (usableWidth * 0.14f).coerceIn(58.dp, 76.dp)
                 count <= 6 -> 68.dp
                 count <= 9 -> 62.dp
                 else -> 54.dp
@@ -160,7 +163,7 @@ fun FannedCartoonHand(
             } else if (idealTotalWidth <= usableWidth) {
                 cardWidth + naturalGap
             } else {
-                // Guarantee EVERY card's corner rank+suit is visible inside the viewport!
+                // Guarantees every card's corner rank + suit stays fully visible in viewport
                 (usableWidth - cardWidth) / (count - 1)
             }
             val totalSpan = cardWidth + step * (count - 1).coerceAtLeast(0)
@@ -168,10 +171,9 @@ fun FannedCartoonHand(
 
             val density = LocalDensity.current
             val midIndex = (count - 1) / 2f
-            val maxAngle = if (count <= 2) 0f else if (count <= 6) 5f else 8f
-            val maxArcDp = if (count <= 2) 0f else if (count <= 6) 6f else 12f
+            val maxAngle = if (count <= 2) 0f else if (count <= 6) 3.5f else 6f
+            val maxArcDp = if (count <= 2) 0f else if (count <= 6) 4f else 10f
 
-            val containerMaxHeight = maxHeight
             Box(modifier = Modifier.fillMaxSize()) {
                 hand.forEachIndexed { index, card ->
                     val norm = if (count <= 1) 0f else (index - midIndex) / midIndex.coerceAtLeast(1f)
@@ -181,18 +183,18 @@ fun FannedCartoonHand(
                     val isHovered = isPlayingTurn && isPlayable && card == hoveredCard
                     val isPopped = isSelected || isHovered
 
-                    val fanRotation = if (isPopped) norm * 1.5f else norm * maxAngle
+                    val fanRotation = if (isPopped) norm * 1.2f else norm * maxAngle
                     val arcDropDp = (norm * norm) * maxArcDp
-                    val dealDropPx = with(density) { (1f - dealProgress.value) * 34.dp.toPx() }
-                    val dealScale = 0.85f + 0.15f * dealProgress.value
+                    val dealDropPx = with(density) { (1f - dealProgress.value) * 26.dp.toPx() }
+                    val dealAlpha = 0.2f + 0.8f * dealProgress.value
 
                     val targetX = startX + step * index
                     val xPx = with(density) { targetX.toPx() }
-                    val baseYPx = with(density) { (containerMaxHeight - cardHeight - 10.dp).toPx() }
+                    val baseYPx = with(density) { (containerMaxHeight - cardHeight - 8.dp).toPx() }
                     val arcPx = with(density) { arcDropDp.dp.toPx() }
                     val liftDp = when {
-                        isSelected -> (-20).dp
-                        isHovered -> (-14).dp
+                        isSelected -> (-18).dp
+                        isHovered -> (-12).dp
                         else -> 0.dp
                     }
 
@@ -214,8 +216,7 @@ fun FannedCartoonHand(
                             }
                             .graphicsLayer {
                                 rotationZ = fanRotation
-                                scaleX = dealScale
-                                scaleY = dealScale
+                                alpha = dealAlpha
                             }
                             .pointerInput(card, isPlayable) {
                                 awaitPointerEventScope {
@@ -247,11 +248,11 @@ fun FannedCartoonHand(
 }
 
 /**
- * Clean, large, tactile cartoon bidding popup grid (Nil, 1–13)
- * with a clear "Place Bid" confirmation button.
+ * Clean Material 3 elevated modal card for bidding with evenly spaced Nil & 1–13 buttons
+ * and a clear full-width "Place Bid" action button.
  */
 @Composable
-fun CartoonBiddingPopup(
+fun SpadesBiddingModal(
     recommendedBid: Int,
     onBidConfirmed: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -259,137 +260,127 @@ fun CartoonBiddingPopup(
     val colors = LocalSpadesColors.current
     var selectedBid by remember(recommendedBid) { mutableIntStateOf(recommendedBid.coerceIn(0, 13)) }
 
-    Box(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 390.dp)
-            .drawBehind {
-                drawRoundRect(
-                    color = colors.cartoonInk.copy(alpha = 0.35f),
-                    topLeft = Offset(0f, 6.dp.toPx()),
-                    size = size,
-                    cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
-                )
-            },
+            .widthIn(max = 396.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 6.dp,
+        shadowElevation = 12.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(3.dp, colors.cartoonInk),
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Text(
+                    text = "Select Your Bid",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = colors.goldContainer,
+                    border = BorderStroke(1.dp, colors.goldAccent.copy(alpha = 0.45f)),
                 ) {
                     Text(
-                        text = "Your Bid!",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = colors.cartoonInk,
+                        text = "Suggested: ${if (recommendedBid == 0) "Nil" else recommendedBid}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.onGoldContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.goldSoft,
-                        border = BorderStroke(1.8.dp, colors.cartoonInk),
-                    ) {
-                        Text(
-                            text = "Hint: ${if (recommendedBid == 0) "Nil" else recommendedBid}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.cartoonInk,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                        )
-                    }
                 }
+            }
 
-                // Clean 2-row grid: Row 1 = Nil, 1..6; Row 2 = 7..13
-                val rows = listOf(
-                    listOf(0, 1, 2, 3, 4, 5, 6),
-                    listOf(7, 8, 9, 10, 11, 12, 13),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rows.forEach { rowBids ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            rowBids.forEach { bid ->
-                                val isSelected = selectedBid == bid
-                                val isNil = bid == 0
-                                val bg = when {
-                                    isSelected -> colors.goldAccent
-                                    isNil -> colors.lavenderSoft
-                                    else -> colors.cardIvory
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .weight(if (isNil) 1.25f else 1f)
-                                        .height(48.dp)
-                                        .drawBehind {
-                                            drawRoundRect(
-                                                color = colors.cartoonInk,
-                                                topLeft = Offset(0f, 3.dp.toPx()),
-                                                size = size.copy(height = size.height - 3.dp.toPx()),
-                                                cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
-                                            )
-                                        }
-                                        .padding(bottom = 3.dp)
-                                        .background(bg, RoundedCornerShape(12.dp))
-                                        .border(
-                                            width = if (isSelected) 2.5.dp else 1.8.dp,
-                                            color = if (isSelected) colors.cartoonInk else colors.cartoonInk.copy(alpha = 0.7f),
-                                            shape = RoundedCornerShape(12.dp),
-                                        )
-                                        .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = { selectedBid = bid },
-                                        )
-                                        .testTag("bid_$bid"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
+            // Evenly spaced 2-row grid: Row 1 = Nil, 1–6; Row 2 = 7–13
+            val rows = listOf(
+                listOf(0, 1, 2, 3, 4, 5, 6),
+                listOf(7, 8, 9, 10, 11, 12, 13),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                rows.forEach { rowBids ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rowBids.forEach { bid ->
+                            val isSelected = selectedBid == bid
+                            val isNil = bid == 0
+                            val bg = when {
+                                isSelected -> MaterialTheme.colorScheme.primary
+                                isNil -> MaterialTheme.colorScheme.tertiaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                            }
+                            val fg = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                isNil -> MaterialTheme.colorScheme.onTertiaryContainer
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                            val border = if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            }
+
+                            Surface(
+                                onClick = { selectedBid = bid },
+                                shape = RoundedCornerShape(12.dp),
+                                color = bg,
+                                border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, border),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(46.dp)
+                                    .testTag("bid_$bid"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
                                     Text(
                                         text = if (isNil) "Nil" else "$bid",
                                         style = MaterialTheme.typography.titleMedium.copy(
-                                            fontSize = if (isNil) 14.sp else 17.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = if (isNil) 13.sp else 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                         ),
-                                        color = colors.cartoonInk,
+                                        color = fg,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                CartoonButton(
-                    onClick = { onBidConfirmed(selectedBid) },
-                    containerColor = colors.greenAccent,
-                    shadowColor = colors.greenDark,
-                    contentColor = Color.White,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("confirm_bid_button"),
-                    contentPadding = PaddingValues(vertical = 11.dp),
-                ) {
-                    Text(
-                        text = if (selectedBid == 0) "Place Bid: Nil" else "Place Bid: $selectedBid",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
-                    )
-                }
+            SpadesPrimaryButton(
+                onClick = { onBidConfirmed(selectedBid) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("confirm_bid_button"),
+            ) {
+                Text(
+                    text = if (selectedBid == 0) "Place Bid • Nil" else "Place Bid • $selectedBid",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
 }
 
 @Composable
-fun CartoonRoundOrMatchOverlay(
+fun SpadesRoundOrMatchOverlay(
     state: TableViewModelState,
     onNextRound: () -> Unit,
     onPlayAgain: (() -> Unit)?,
@@ -403,81 +394,103 @@ fun CartoonRoundOrMatchOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.cartoonInk.copy(alpha = 0.55f))
+            .background(Color.Black.copy(alpha = 0.62f))
             .padding(20.dp),
         contentAlignment = Alignment.Center,
     ) {
-        CartoonCard(
+        Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 400.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            borderColor = colors.cartoonInk,
-            borderWidth = 3.dp,
-            cornerRadius = 28.dp,
-            shadowOffsetY = 6.dp,
-            contentPadding = PaddingValues(20.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 16.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 if (isMatchOver) {
-                    Box(
-                        modifier = Modifier
-                            .size(66.dp)
-                            .background(colors.goldAccent, CircleShape)
-                            .border(3.dp, colors.cartoonInk, CircleShape),
-                        contentAlignment = Alignment.Center,
+                    Surface(
+                        shape = CircleShape,
+                        color = colors.goldContainer,
+                        border = BorderStroke(1.5.dp, colors.goldAccent),
+                        modifier = Modifier.size(60.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.EmojiEvents,
-                            contentDescription = "Trophy",
-                            tint = colors.cartoonInk,
-                            modifier = Modifier.size(36.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.EmojiEvents,
+                                contentDescription = "Trophy",
+                                tint = colors.goldAccent,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
                     }
                     Text(
-                        text = if (iWon) "You Won!" else "Good Game!",
-                        style = MaterialTheme.typography.displaySmall.copy(fontSize = 30.sp),
-                        color = colors.cartoonInk,
+                        text = if (iWon) "Victory" else "Match Complete",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 } else {
                     Text(
-                        text = "Round ${state.roundNumber} Over!",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.cartoonInk,
+                        text = "Round ${state.roundNumber} Complete",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 state.roundSummary?.teamDeltas?.forEach { delta ->
                     val isMine = delta.teamIndex == myTeam
                     val teamLabel = if (isMine) {
                         if (state.mode == GameMode.DUEL_1V1) "You" else "Your Team"
                     } else {
-                        if (state.mode == GameMode.DUEL_1V1) "Bot 1" else "Opponents"
+                        if (state.mode == GameMode.DUEL_1V1) "Opponent" else "Opponents"
                     }
-                    val cardTint = if (isMine) colors.goldSoft else colors.skySoft
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = cardTint,
-                        border = BorderStroke(2.dp, colors.cartoonInk),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isMine) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (isMine) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant,
+                        ),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
-                                Text(teamLabel, style = MaterialTheme.typography.titleMedium, color = colors.cartoonInk)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "Books ${delta.tricksWon} / Bid ${delta.bidTotal} • Bags ${delta.newBags}",
+                                    text = teamLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                Text(
+                                    text = "Won ${delta.tricksWon} / Bid ${delta.bidTotal} • ${delta.newBags} bags",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.inkMuted,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
@@ -485,12 +498,16 @@ fun CartoonRoundOrMatchOverlay(
                                 Text(
                                     text = "$sign${delta.roundPoints}",
                                     style = MaterialTheme.typography.titleLarge,
-                                    color = if (delta.roundPoints >= 0) colors.greenDark else colors.coralDark,
+                                    color = if (delta.roundPoints >= 0) colors.emeraldAccent else MaterialTheme.colorScheme.error,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                                 Text(
                                     text = "${delta.newTotalScore} pts",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.cartoonInk,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -503,36 +520,50 @@ fun CartoonRoundOrMatchOverlay(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CartoonButton(
+                        SpadesOutlinedButton(
                             onClick = onExit,
-                            containerColor = colors.skyAccent,
-                            shadowColor = colors.skyDark,
-                            contentColor = Color.White,
-                            modifier = Modifier.weight(1f).testTag("match_exit_button"),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("match_exit_button"),
                         ) {
-                            Text(stringResource(R.string.back_to_lobby), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Text(
+                                text = stringResource(R.string.back_to_lobby),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         if (onPlayAgain != null) {
-                            CartoonButton(
+                            SpadesPrimaryButton(
                                 onClick = onPlayAgain,
-                                containerColor = colors.greenAccent,
-                                shadowColor = colors.greenDark,
-                                contentColor = Color.White,
-                                modifier = Modifier.weight(1f).testTag("match_play_again_button"),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("match_play_again_button"),
                             ) {
-                                Text(stringResource(R.string.play_again), style = MaterialTheme.typography.labelLarge, color = Color.White)
+                                Text(
+                                    text = stringResource(R.string.play_again),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 } else {
-                    CartoonButton(
+                    SpadesPrimaryButton(
                         onClick = onNextRound,
-                        containerColor = colors.greenAccent,
-                        shadowColor = colors.greenDark,
-                        contentColor = Color.White,
-                        modifier = Modifier.fillMaxWidth().testTag("next_round_button"),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("next_round_button"),
                     ) {
-                        Text(stringResource(R.string.next_round), style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        Text(
+                            text = stringResource(R.string.next_round),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
             }
@@ -541,35 +572,59 @@ fun CartoonRoundOrMatchOverlay(
 }
 
 @Composable
-fun CartoonRulesDialog(onDismiss: () -> Unit) {
-    val colors = LocalSpadesColors.current
+fun SpadesRulesDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(24.dp),
         title = {
             Text(
-                "How to Play Spades",
+                text = "Spades Rules",
                 style = MaterialTheme.typography.headlineSmall,
-                color = colors.cartoonInk,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                softWrap = false,
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("• Spades (♠) are trump and beat all other suits!", style = MaterialTheme.typography.bodyLarge)
-                Text("• Follow the led suit if you have one. No leading Spades until Spades are broken.", style = MaterialTheme.typography.bodyLarge)
-                Text("• Bid how many tricks (books) you'll win. Each made trick scores 10 pts (+1 bag over your bid).", style = MaterialTheme.typography.bodyLarge)
-                Text("• 10 bags = -100 penalty. Nil (0 bid) = +100 if you win 0 tricks, or -100 if you win any!", style = MaterialTheme.typography.bodyLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                RuleLine("Spades (♠) are always trump and beat other suits.")
+                RuleLine("Follow the led suit when possible. Spades cannot be led until broken.")
+                RuleLine("Bid tricks to win: 10 pts per bid trick made, +1 bag per extra trick.")
+                RuleLine("Every 10 bags incur a −100 penalty. Nil (0) scores +100 or −100.")
             }
         },
         confirmButton = {
-            CartoonButton(
+            SpadesPrimaryButton(
                 onClick = onDismiss,
-                containerColor = colors.goldAccent,
-                shadowColor = colors.goldDark,
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
             ) {
-                Text("Got it!", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "Done",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         },
     )
+}
+
+@Composable
+private fun RuleLine(text: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            text = "•",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }

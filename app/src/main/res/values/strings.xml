@@ -1,22 +1,22 @@
 <resources>
     <string name="app_name">Spades Club</string>
-    <string name="tagline_club">Sunny Felt • Classic Partnership &amp; Duel Spades</string>
+    <string name="tagline_club">Classic Partnership &amp; Duel Spades</string>
     <string name="sign_in_with_google">Sign in with Google</string>
-    <string name="play_solo_offline">Play Solo vs Bot</string>
+    <string name="play_solo_offline">Play Solo</string>
     <string name="tab_play">Tables</string>
     <string name="tab_friends">Friends</string>
-    <string name="tab_profile">Club Card</string>
+    <string name="tab_profile">Profile</string>
     <string name="spades_broken_banner">Spades Broken</string>
     <string name="place_your_bid">Place Your Bid</string>
-    <string name="bid_nil">Nil (0)</string>
+    <string name="bid_nil">Nil</string>
     <string name="next_round">Deal Next Round</string>
     <string name="play_again">Play Again</string>
-    <string name="back_to_lobby">Back to Lobby</string>
+    <string name="back_to_lobby">Lobby</string>
     <string name="copy_code">Copy Code</string>
     <string name="copied_to_clipboard">Copied to clipboard</string>
-    <string name="create_table">Create Friend Table</string>
-    <string name="join_table">Join by Room Code</string>
-    <string name="find_friends_hint">Friend Code (e.g. SC4F8A) or Google Email</string>
+    <string name="create_table">Create Table</string>
+    <string name="join_table">Join Table</string>
+    <string name="find_friends_hint">Friend Code or Google Email</string>
     <string name="send_friend_request">Add Friend</string>
     <string name="sign_out">Sign Out</string>
 </resources>

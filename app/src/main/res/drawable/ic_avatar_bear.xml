@@ -1,0 +1,53 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background -->
+    <path
+        android:fillColor="#2E292E"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#3A343B"
+        android:pathData="M54,14A40,40 0 1,1 53.9,14z" />
+    <!-- Ears -->
+    <path
+        android:fillColor="#8C6D59"
+        android:pathData="M30,34m-11,0a11,11 0 1,1 22,0a11,11 0 1,1 -22,0" />
+    <path
+        android:fillColor="#775A48"
+        android:pathData="M78,34m-11,0a11,11 0 1,1 22,0a11,11 0 1,1 -22,0" />
+    <!-- Inner ears -->
+    <path
+        android:fillColor="#C6AD9B"
+        android:pathData="M30,34m-5.5,0a5.5,5.5 0 1,1 11,0a5.5,5.5 0 1,1 -11,0" />
+    <path
+        android:fillColor="#B39886"
+        android:pathData="M78,34m-5.5,0a5.5,5.5 0 1,1 11,0a5.5,5.5 0 1,1 -11,0" />
+    <!-- Head -->
+    <path
+        android:fillColor="#9A7863"
+        android:pathData="M54,28C74,28 87,43 85,63C83,79 70,88 54,88C38,88 25,79 23,63C21,43 34,28 54,28Z" />
+    <!-- Right half subtle tone -->
+    <path
+        android:fillColor="#856552"
+        android:pathData="M54,28C74,28 87,43 85,63C83,79 70,88 54,88Z" />
+    <!-- Muzzle -->
+    <path
+        android:fillColor="#E3D4C8"
+        android:pathData="M54,56C64,56 71,62 71,71C71,79 64,84 54,84C44,84 37,79 37,71C37,62 44,56 54,56Z" />
+    <path
+        android:fillColor="#D4C2B3"
+        android:pathData="M54,56C64,56 71,62 71,71C71,79 64,84 54,84Z" />
+    <!-- Eyes -->
+    <path
+        android:fillColor="#1A1D1C"
+        android:pathData="M41,51m-3.2,0a3.2,3.2 0 1,1 6.4,0a3.2,3.2 0 1,1 -6.4,0" />
+    <path
+        android:fillColor="#1A1D1C"
+        android:pathData="M67,51m-3.2,0a3.2,3.2 0 1,1 6.4,0a3.2,3.2 0 1,1 -6.4,0" />
+    <!-- Nose -->
+    <path
+        android:fillColor="#26201E"
+        android:pathData="M54,64C58,64 61,66.5 60,69.5C59,72.5 56,74 54,74C52,74 49,72.5 48,69.5C47,66.5 50,64 54,64Z" />
+</vector>

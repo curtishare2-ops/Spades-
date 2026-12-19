@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,19 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SmartToy
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -55,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
@@ -65,8 +60,16 @@ import com.example.spades.GameMode
 import com.example.spades.RoundPhase
 import com.example.spades.SpadesEngine
 import com.example.spades.TrickPlay
+import com.example.ui.components.PlayerAnimal
+import com.example.ui.components.PlayerAvatar
+import com.example.ui.components.SpadesCard
+import com.example.ui.components.SpadesOutlinedButton
+import com.example.ui.components.SpadesPrimaryButton
 import com.example.ui.components.SpadesTableView
+import com.example.ui.components.SpadesTonalButton
 import com.example.ui.components.TableViewModelState
+import com.example.ui.theme.LocalSpadesColors
+import com.example.ui.theme.MonoCodeFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -94,7 +97,7 @@ fun MultiplayerMatchScreen(
     when (val current = matchState) {
         is UiState.Loading -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         }
         is UiState.Error -> {
@@ -130,7 +133,7 @@ private fun MatchWaitingLobby(
     snackbarHostState: SnackbarHostState,
     onExit: () -> Unit,
 ) {
-    val colors = com.example.ui.theme.LocalSpadesColors.current
+    val colors = LocalSpadesColors.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val isHost = match.hostId == viewModel.currentUserId
@@ -142,174 +145,257 @@ private fun MatchWaitingLobby(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Table ${match.roomCode}", style = MaterialTheme.typography.headlineSmall, color = colors.cartoonInk) },
+                title = {
+                    Text(
+                        text = "Table ${match.roomCode}",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onExit) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_to_lobby), tint = colors.cartoonInk)
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back_to_lobby),
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.goldSoft),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
             )
         },
     ) { innerPadding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(16.dp)
-                .widthIn(max = 600.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            item {
-                com.example.ui.components.CartoonCard(containerColor = colors.goldSoft) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text("Share Room Code", style = MaterialTheme.typography.labelLarge, color = colors.inkMuted)
-                            Text(match.roomCode, style = MaterialTheme.typography.headlineMedium, color = colors.cartoonInk)
-                            Text("${mode.title} • Play to ${match.targetScore}", style = MaterialTheme.typography.bodyMedium)
-                        }
-                        com.example.ui.components.CartoonButton(
-                            onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("Room Code", match.roomCode))
-                                scope.launch { snackbarHostState.showSnackbar("Copied room code ${match.roomCode}") }
-                            },
-                            containerColor = colors.cardIvory,
-                            shadowColor = colors.creamShadow,
-                            modifier = Modifier.testTag("copy_room_code_button"),
-                        ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.copy_code), style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-
-            item {
-                Text("Seats", style = MaterialTheme.typography.titleLarge, color = colors.cartoonInk)
-            }
-
-            items(match.seatNames.indices.toList()) { idx ->
-                val seatUid = match.seatUids.getOrElse(idx) { "OPEN" }
-                val rawName = match.seatNames.getOrElse(idx) { "Open Seat" }
-                val isOpen = seatUid == "OPEN"
-                val botNum = if (isOpen) match.seatUids.take(idx + 1).count { it == "OPEN" } else 0
-                val displayName = if (isOpen) "Bot $botNum (if empty)" else rawName.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
-                val animal = com.example.ui.components.CartoonAnimal.forSeat(seatUid, idx, isOpen)
-                com.example.ui.components.CartoonCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            com.example.ui.components.CartoonAnimalAvatar(animal, size = 44.dp, isTurn = false)
-                            Column {
-                                Text(displayName, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = if (isOpen) "Auto-fills with Bot $botNum on start" else if (seatUid == match.hostId) "Host" else "Ready!",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.inkMuted,
-                                )
-                            }
-                        }
-                        if (mode == GameMode.PARTNERSHIP_2V2) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (idx % 2 == 0) colors.goldSoft else colors.skySoft,
-                                border = BorderStroke(1.8.dp, colors.cartoonInk),
-                            ) {
-                                Text(
-                                    text = if (idx % 2 == 0) "Team A" else "Team B",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (isHost && friends.isNotEmpty()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 item {
-                    Text("Invite Friends", style = MaterialTheme.typography.titleLarge, color = colors.cartoonInk)
-                }
-                items(friends, key = { it.userId }) { friend ->
-                    val alreadyInOrInvited = friend.userId in match.memberUids || friend.userId in match.invitedUids
-                    val firstName = friend.displayName.trim().split(Regex("\\s+")).firstOrNull() ?: friend.displayName
-                    com.example.ui.components.CartoonCard {
+                    SpadesCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        borderColor = colors.goldAccent.copy(alpha = 0.35f),
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                com.example.ui.components.CartoonAnimalAvatar(
-                                    com.example.ui.components.CartoonAnimal.forSeat(friend.userId, 0, false),
-                                    size = 38.dp,
-                                    isTurn = false,
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Room Code",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
-                                Column {
-                                    Text(firstName, style = MaterialTheme.typography.titleMedium)
-                                    Text("Code: ${friend.friendCode}", style = MaterialTheme.typography.labelSmall)
-                                }
+                                Text(
+                                    text = match.roomCode,
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MonoCodeFamily),
+                                    color = colors.goldAccent,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                Text(
+                                    text = "${mode.title} • Play to ${match.targetScore}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
-                            com.example.ui.components.CartoonButton(
-                                onClick = { viewModel.inviteFriendToMatch(match, friend.userId, friend.displayName) },
-                                enabled = !alreadyInOrInvited,
-                                containerColor = colors.skyAccent,
-                                shadowColor = colors.skyDark,
-                                contentColor = androidx.compose.ui.graphics.Color.White,
+                            SpadesTonalButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("Room Code", match.roomCode))
+                                    scope.launch { snackbarHostState.showSnackbar("Copied room code ${match.roomCode}") }
+                                },
+                                modifier = Modifier.testTag("copy_room_code_button"),
                             ) {
-                                Text(if (alreadyInOrInvited) "Invited" else "Invite", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelLarge)
+                                Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.copy_code),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
                         }
                     }
                 }
-            }
 
-            if (isHost) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        com.example.ui.components.CartoonButton(
-                            onClick = { viewModel.startMatchFromLobby(match) },
-                            containerColor = colors.greenAccent,
-                            shadowColor = colors.greenDark,
-                            contentColor = androidx.compose.ui.graphics.Color.White,
-                            modifier = Modifier.fillMaxWidth().height(54.dp).testTag("start_multiplayer_button"),
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (match.seatUids.any { it == "OPEN" }) "Start Game (Fill with Bots)"
-                                else "Start Game!",
-                                color = androidx.compose.ui.graphics.Color.White,
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                        }
-                        com.example.ui.components.CartoonButton(
-                            onClick = { viewModel.cancelWaitingMatch(match.roomCode, onExit) },
-                            containerColor = colors.coralSoft,
-                            shadowColor = colors.coralDark,
-                            contentColor = colors.coralDark,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                        ) {
-                            Text("Close Table", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            } else {
                 item {
                     Text(
-                        text = "Waiting for ${match.seatNames.firstOrNull()?.trim()?.split(Regex("\\s+"))?.firstOrNull() ?: "host"} to start…",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = colors.inkMuted,
+                        text = "Seated Players",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
+                }
+
+                items(match.seatNames.indices.toList()) { idx ->
+                    val seatUid = match.seatUids.getOrElse(idx) { "OPEN" }
+                    val rawName = match.seatNames.getOrElse(idx) { "Open Seat" }
+                    val isOpen = seatUid == "OPEN"
+                    val botNum = if (isOpen) match.seatUids.take(idx + 1).count { it == "OPEN" } else 0
+                    val displayName = if (isOpen) "Bot $botNum" else rawName.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+                    val animal = PlayerAnimal.forSeat(seatUid, idx, isOpen)
+                    SpadesCard(contentPadding = PaddingValues(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                PlayerAvatar(animal, size = 42.dp, isTurn = false)
+                                Column {
+                                    Text(
+                                        text = displayName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (isOpen) "Auto-fills on start" else if (seatUid == match.hostId) "Host" else "Ready",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                            if (mode == GameMode.PARTNERSHIP_2V2) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (idx % 2 == 0) colors.emeraldContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (idx % 2 == 0) colors.emeraldAccent.copy(alpha = 0.45f)
+                                        else MaterialTheme.colorScheme.outlineVariant,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = if (idx % 2 == 0) "Team A" else "Team B",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (idx % 2 == 0) colors.onEmeraldContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isHost && friends.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = "Invite Friends",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    items(friends, key = { it.userId }) { friend ->
+                        val alreadyInOrInvited = friend.userId in match.memberUids || friend.userId in match.invitedUids
+                        val firstName = friend.displayName.trim().split(Regex("\\s+")).firstOrNull() ?: friend.displayName
+                        SpadesCard(contentPadding = PaddingValues(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    PlayerAvatar(PlayerAnimal.forSeat(friend.userId, 0, false), size = 38.dp, isTurn = false)
+                                    Column {
+                                        Text(firstName, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                                        Text("Code ${friend.friendCode}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+                                    }
+                                }
+                                SpadesTonalButton(
+                                    onClick = { viewModel.inviteFriendToMatch(match, friend.userId, friend.displayName) },
+                                    enabled = !alreadyInOrInvited,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = if (alreadyInOrInvited) "Invited" else "Invite",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isHost) {
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(top = 4.dp),
+                        ) {
+                            SpadesPrimaryButton(
+                                onClick = { viewModel.startMatchFromLobby(match) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("start_multiplayer_button"),
+                            ) {
+                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = if (match.seatUids.any { it == "OPEN" }) "Start with Bots" else "Start Match",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            SpadesOutlinedButton(
+                                onClick = { viewModel.cancelWaitingMatch(match.roomCode, onExit) },
+                                contentColor = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Close Table",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    item {
+                        Text(
+                            text = "Waiting for ${match.seatNames.firstOrNull()?.trim()?.split(Regex("\\s+"))?.firstOrNull() ?: "host"} to start…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -459,7 +545,13 @@ private fun LobbyErrorScreen(message: String, onExit: () -> Unit) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(message, style = MaterialTheme.typography.titleMedium)
-            Button(onClick = onExit) { Text(stringResource(R.string.back_to_lobby)) }
+            SpadesPrimaryButton(onClick = onExit) {
+                Text(
+                    text = stringResource(R.string.back_to_lobby),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

@@ -2,13 +2,11 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,15 +14,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -47,9 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -60,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -101,9 +95,9 @@ data class TableViewModelState(
 )
 
 /**
- * Strictly enforces naming convention:
+ * Strictly enforces naming rules:
  * - "Bot 1", "Bot 2", "Bot 3" for AI seats.
- * - Friend's / player's first name only for human seats.
+ * - First name only for human players.
  */
 private fun strictSeatName(
     rawName: String,
@@ -132,13 +126,13 @@ private fun buildBotNumberMap(seatIsBot: List<Boolean>): Map<Int, Int> {
     return map
 }
 
-private fun formatBidTricksBadge(bid: Int, tricks: Int): String {
+private fun formatBidTricksPill(bid: Int, tricks: Int, verbose: Boolean): String {
     val bidText = when {
         bid < 0 -> "—"
         bid == 0 -> "Nil"
         else -> bid.toString()
     }
-    return "$bidText / $tricks"
+    return if (verbose) "Bid $bidText • $tricks" else "$bidText / $tricks"
 }
 
 @Composable
@@ -167,7 +161,6 @@ fun SpadesTableView(
             emptySet()
         }
     }
-    val mustFollowSuit = leadSuit != null && state.myHand.any { it.suit == leadSuit }
 
     val myTeam = state.mySeatIndex % 2
     val oppTeam = 1 - myTeam
@@ -175,20 +168,19 @@ fun SpadesTableView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.woodDark)
+            .background(MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        // Cozy sunlit cartoon green felt tabletop framed by golden-oak wood-grain border
-        WoodFramedSunlitTable(modifier = Modifier.fillMaxSize()) {
+        EmeraldFeltTableSurface(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Top Playful HUD Bar: Back • Team Scores • Round / Spades Broken • Rules
-                PlayfulTableHud(
+                // Sleek top HUD bar: Back • Team Scores • Round/Trump • Rules
+                TableHudBar(
                     roundNumber = state.roundNumber,
                     targetScore = state.targetScore,
                     myTeamScore = state.teamScores.getOrElse(myTeam) { 0 },
@@ -200,24 +192,26 @@ fun SpadesTableView(
                     spadesBroken = state.spadesBroken,
                     onExit = onExit,
                     onShowRules = { showRulesDialog = true },
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 680.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 700.dp),
                 )
 
-                // Main Table Area: Avatars + Centered Animated Trick Arena + Bidding Popup
+                // Main Playing Area: Avatars + Centered Animated Trick Arena + Bidding Modal
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .widthIn(max = 680.dp)
-                        .padding(vertical = 2.dp),
+                        .widthIn(max = 700.dp)
+                        .padding(vertical = 4.dp),
                 ) {
                     if (state.mode == GameMode.DUEL_1V1) {
                         val oppSeat = relativeSeat(1)
                         val oppBot = state.seatIsBot.getOrElse(oppSeat) { false }
                         val oppName = strictSeatName(state.seatNames.getOrElse(oppSeat) { "Bot 1" }, oppSeat, oppBot, botNumbers)
-                        val oppAnimal = CartoonAnimal.forSeat(state.seatUids.getOrElse(oppSeat) { "BOT_1" }, oppSeat, oppBot)
+                        val oppAnimal = PlayerAnimal.forSeat(state.seatUids.getOrElse(oppSeat) { "BOT_1" }, oppSeat, oppBot)
 
-                        CartoonPlayerSeat(
+                        SpadesPlayerSeat(
                             animal = oppAnimal,
                             name = oppName,
                             bid = state.seatBids.getOrElse(oppSeat) { -1 },
@@ -229,7 +223,7 @@ fun SpadesTableView(
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
 
-                        AnimatedTrickArena(
+                        SpadesTrickArena(
                             mode = GameMode.DUEL_1V1,
                             mySeat = state.mySeatIndex,
                             westSeat = -1,
@@ -248,8 +242,8 @@ fun SpadesTableView(
                         val westBot = state.seatIsBot.getOrElse(westSeat) { false }
                         val eastBot = state.seatIsBot.getOrElse(eastSeat) { false }
 
-                        CartoonPlayerSeat(
-                            animal = CartoonAnimal.forSeat(state.seatUids.getOrElse(northSeat) { "BOT_2" }, northSeat, northBot),
+                        SpadesPlayerSeat(
+                            animal = PlayerAnimal.forSeat(state.seatUids.getOrElse(northSeat) { "BOT_2" }, northSeat, northBot),
                             name = strictSeatName(state.seatNames.getOrElse(northSeat) { "Bot 2" }, northSeat, northBot, botNumbers),
                             bid = state.seatBids.getOrElse(northSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(northSeat) { 0 },
@@ -260,8 +254,8 @@ fun SpadesTableView(
                             modifier = Modifier.align(Alignment.TopCenter),
                         )
 
-                        CartoonPlayerSeat(
-                            animal = CartoonAnimal.forSeat(state.seatUids.getOrElse(westSeat) { "BOT_1" }, westSeat, westBot),
+                        SpadesPlayerSeat(
+                            animal = PlayerAnimal.forSeat(state.seatUids.getOrElse(westSeat) { "BOT_1" }, westSeat, westBot),
                             name = strictSeatName(state.seatNames.getOrElse(westSeat) { "Bot 1" }, westSeat, westBot, botNumbers),
                             bid = state.seatBids.getOrElse(westSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(westSeat) { 0 },
@@ -272,8 +266,8 @@ fun SpadesTableView(
                             modifier = Modifier.align(Alignment.CenterStart),
                         )
 
-                        CartoonPlayerSeat(
-                            animal = CartoonAnimal.forSeat(state.seatUids.getOrElse(eastSeat) { "BOT_3" }, eastSeat, eastBot),
+                        SpadesPlayerSeat(
+                            animal = PlayerAnimal.forSeat(state.seatUids.getOrElse(eastSeat) { "BOT_3" }, eastSeat, eastBot),
                             name = strictSeatName(state.seatNames.getOrElse(eastSeat) { "Bot 3" }, eastSeat, eastBot, botNumbers),
                             bid = state.seatBids.getOrElse(eastSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(eastSeat) { 0 },
@@ -284,7 +278,7 @@ fun SpadesTableView(
                             modifier = Modifier.align(Alignment.CenterEnd),
                         )
 
-                        AnimatedTrickArena(
+                        SpadesTrickArena(
                             mode = GameMode.PARTNERSHIP_2V2,
                             mySeat = state.mySeatIndex,
                             westSeat = westSeat,
@@ -295,12 +289,12 @@ fun SpadesTableView(
                         )
                     }
 
-                    // Playful status speech pill when not bidding
+                    // Minimal status pill at bottom of felt when not bidding
                     if (!(state.phase == RoundPhase.BIDDING && isMyTurn)) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = colors.cardIvory.copy(alpha = 0.94f),
-                            border = BorderStroke(2.dp, colors.cartoonInk),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 2.dp),
@@ -308,32 +302,33 @@ fun SpadesTableView(
                             Text(
                                 text = state.statusBanner,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colors.cartoonInk,
+                                color = colors.textPrimary,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                             )
                         }
                     }
 
-                    // Clean, large cartoon bidding popup floating directly over table center so hand stays 100% visible!
-                    this@Column.AnimatedVisibility(
+                    // Streamlined Material Bidding Modal floating over table center (hand stays visible!)
+                    androidx.compose.animation.AnimatedVisibility(
                         visible = state.phase == RoundPhase.BIDDING && isMyTurn,
                         enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(140)),
+                        exit = fadeOut(tween(130)),
                         modifier = Modifier
                             .align(Alignment.Center)
                             .zIndex(40f)
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 6.dp),
                     ) {
-                        CartoonBiddingPopup(
+                        SpadesBiddingModal(
                             recommendedBid = state.recommendedBid,
                             onBidConfirmed = onBidSelected,
                         )
                     }
                 }
 
-                // South Seat (Avatar above Nameplate + Bid/Tricks badge) + Fanned 100% Visible Hand
+                // South Seat (Avatar directly above nameplate + Bid/Tricks pill) + 100% visible fanned hand
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -346,34 +341,28 @@ fun SpadesTableView(
                         isBot = false,
                         botNumbers = botNumbers,
                     )
-                    val myAnimal = CartoonAnimal.forSeat(
+                    val myAnimal = PlayerAnimal.forSeat(
                         seatUid = state.seatUids.getOrElse(state.mySeatIndex) { "HUMAN_YOU" },
                         seatIndex = state.mySeatIndex,
                         isBot = false,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                    SpadesPlayerSeat(
+                        animal = myAnimal,
+                        name = myName,
+                        bid = state.seatBids.getOrElse(state.mySeatIndex) { -1 },
+                        tricks = state.seatTricks.getOrElse(state.mySeatIndex) { 0 },
+                        cardCount = 0,
+                        isTurn = isMyTurn && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING),
+                        isPartner = true,
+                        compact = false,
+                        avatarSize = 44.dp,
                         modifier = Modifier.padding(bottom = 2.dp),
-                    ) {
-                        CartoonPlayerSeat(
-                            animal = myAnimal,
-                            name = myName,
-                            bid = state.seatBids.getOrElse(state.mySeatIndex) { -1 },
-                            tricks = state.seatTricks.getOrElse(state.mySeatIndex) { 0 },
-                            cardCount = 0,
-                            isTurn = isMyTurn && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING),
-                            isPartner = true,
-                            compact = false,
-                            avatarSize = 44.dp,
-                        )
-                    }
+                    )
 
-                    FannedCartoonHand(
+                    FannedSpadesHand(
                         hand = state.myHand,
                         roundNumber = state.roundNumber,
                         isPlayingTurn = state.phase == RoundPhase.PLAYING && isMyTurn,
-                        mustFollowSuit = mustFollowSuit,
                         legalHand = legalHand,
                         onCardPlayed = onCardPlayed,
                     )
@@ -382,7 +371,7 @@ fun SpadesTableView(
         }
 
         if (state.phase == RoundPhase.ROUND_OVER || state.phase == RoundPhase.MATCH_OVER) {
-            CartoonRoundOrMatchOverlay(
+            SpadesRoundOrMatchOverlay(
                 state = state,
                 onNextRound = onNextRound,
                 onPlayAgain = onPlayAgain,
@@ -392,12 +381,12 @@ fun SpadesTableView(
     }
 
     if (showRulesDialog) {
-        CartoonRulesDialog(onDismiss = { showRulesDialog = false })
+        SpadesRulesDialog(onDismiss = { showRulesDialog = false })
     }
 }
 
 @Composable
-private fun WoodFramedSunlitTable(
+private fun EmeraldFeltTableSurface(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -405,75 +394,36 @@ private fun WoodFramedSunlitTable(
     Box(
         modifier = modifier
             .padding(6.dp)
-            .clip(RoundedCornerShape(28.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(colors.woodLight, colors.woodMid, colors.woodDark)
-                )
-            )
-            .border(3.dp, colors.cartoonInk, RoundedCornerShape(28.dp))
-            .drawBehind {
-                // Subtle cartoon wood-grain stripes along the oak rail
-                val strokeColor = colors.woodGrain.copy(alpha = 0.28f)
-                for (i in 1..14) {
-                    val y = size.height * (i / 15f)
-                    drawLine(
-                        color = strokeColor,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y + 6f),
-                        strokeWidth = 3f,
-                    )
-                }
-                // Warm brass corner studs
-                val inset = 9.dp.toPx()
-                val studs = listOf(
-                    Offset(inset, inset),
-                    Offset(size.width - inset, inset),
-                    Offset(inset, size.height - inset),
-                    Offset(size.width - inset, size.height - inset),
-                )
-                studs.forEach { pt ->
-                    drawCircle(colors.cartoonInk, radius = 4.5.dp.toPx(), center = pt)
-                    drawCircle(colors.brassStud, radius = 3.dp.toPx(), center = pt)
-                }
-            }
-            .padding(10.dp),
+            .clip(RoundedCornerShape(24.dp))
+            .background(colors.tableBezelOuter)
+            .border(1.dp, colors.tableBezelInner, RoundedCornerShape(24.dp))
+            .padding(5.dp),
     ) {
-        // Sunlit cartoon green felt inner surface
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(RoundedCornerShape(20.dp))
-                .border(2.5.dp, colors.cartoonInk, RoundedCornerShape(20.dp))
+                .border(1.dp, colors.goldAccent.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
                 .drawBehind {
                     drawRect(
                         brush = Brush.radialGradient(
-                            colors = listOf(colors.feltCenter, colors.feltMid, colors.feltEdge),
-                            center = Offset(size.width * 0.5f, size.height * 0.38f),
-                            radius = size.maxDimension * 0.78f,
+                            colors = listOf(colors.feltHighlight, colors.feltMid, colors.feltDeep),
+                            center = Offset(size.width * 0.5f, size.height * 0.42f),
+                            radius = size.maxDimension * 0.72f,
                         )
                     )
-                    // Subtle cozy felt dot pattern
-                    val spacing = 26.dp.toPx()
-                    var y = spacing / 2f
-                    while (y < size.height) {
-                        var x = spacing / 2f
-                        while (x < size.width) {
-                            drawCircle(
-                                color = colors.feltDot.copy(alpha = 0.20f),
-                                radius = 1.6.dp.toPx(),
-                                center = Offset(x, y),
-                            )
-                            x += spacing
-                        }
-                        y += spacing
-                    }
-                    // Soft sunlit table ring marking the trick center
+                    // Subtle hairline ellipse marking the center trick zone
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.16f),
-                        radius = size.minDimension * 0.34f,
-                        center = Offset(size.width / 2f, size.height * 0.44f),
-                        style = Stroke(width = 3.dp.toPx()),
+                        color = colors.goldAccent.copy(alpha = 0.14f),
+                        radius = size.minDimension * 0.31f,
+                        center = Offset(size.width / 2f, size.height * 0.43f),
+                        style = Stroke(width = 1.dp.toPx()),
+                    )
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.05f),
+                        radius = size.minDimension * 0.35f,
+                        center = Offset(size.width / 2f, size.height * 0.43f),
+                        style = Stroke(width = 0.8.dp.toPx()),
                     )
                 },
             content = content,
@@ -482,7 +432,7 @@ private fun WoodFramedSunlitTable(
 }
 
 @Composable
-private fun PlayfulTableHud(
+private fun TableHudBar(
     roundNumber: Int,
     targetScore: Int,
     myTeamScore: Int,
@@ -502,11 +452,10 @@ private fun PlayfulTableHud(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Back button
         Surface(
             shape = CircleShape,
-            color = colors.cardIvory,
-            border = BorderStroke(2.2.dp, colors.cartoonInk),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.size(48.dp),
         ) {
             IconButton(
@@ -516,49 +465,52 @@ private fun PlayfulTableHud(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = stringResource(R.string.back_to_lobby),
-                    tint = colors.cartoonInk,
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
 
-        // Compact chunky team scoreboard
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ScoreBadgePill(
+            ScorePill(
                 label = myTeamLabel,
                 score = myTeamScore,
                 bags = myTeamBags,
-                bgColor = colors.goldSoft,
+                highlight = true,
             )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = colors.cardIvory,
-                    border = BorderStroke(1.8.dp, colors.cartoonInk),
-                ) {
-                    Text(
-                        text = if (spadesBroken) "R$roundNumber ♠!" else "R$roundNumber • $targetScore",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (spadesBroken) colors.coralDark else colors.cartoonInk,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+                border = BorderStroke(
+                    1.dp,
+                    if (spadesBroken) colors.goldAccent.copy(alpha = 0.5f)
+                    else MaterialTheme.colorScheme.outlineVariant,
+                ),
+            ) {
+                Text(
+                    text = if (spadesBroken) "R$roundNumber • ♠" else "R$roundNumber / $targetScore",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (spadesBroken) colors.goldAccent else colors.textSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                )
             }
-            ScoreBadgePill(
+            ScorePill(
                 label = oppTeamLabel,
                 score = oppTeamScore,
                 bags = oppTeamBags,
-                bgColor = colors.skySoft,
+                highlight = false,
             )
         }
 
-        // Rules help button
         Surface(
             shape = CircleShape,
-            color = colors.cardIvory,
-            border = BorderStroke(2.2.dp, colors.cartoonInk),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.size(48.dp),
         ) {
             IconButton(
@@ -567,8 +519,9 @@ private fun PlayfulTableHud(
             ) {
                 Icon(
                     imageVector = Icons.Default.HelpOutline,
-                    contentDescription = "How to play Spades",
-                    tint = colors.cartoonInk,
+                    contentDescription = "Spades rules",
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -576,55 +529,55 @@ private fun PlayfulTableHud(
 }
 
 @Composable
-private fun ScoreBadgePill(
+private fun ScorePill(
     label: String,
     score: Int,
     bags: Int,
-    bgColor: Color,
+    highlight: Boolean,
 ) {
     val colors = LocalSpadesColors.current
-    Box(
-        modifier = Modifier
-            .drawBehind {
-                drawRoundRect(
-                    color = colors.cartoonInk.copy(alpha = 0.28f),
-                    topLeft = Offset(0f, 2.5.dp.toPx()),
-                    size = size,
-                    cornerRadius = CornerRadius(14.dp.toPx(), 14.dp.toPx()),
-                )
-            },
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (highlight) {
+            colors.emeraldContainer.copy(alpha = 0.92f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+        },
+        border = BorderStroke(
+            1.dp,
+            if (highlight) colors.emeraldAccent.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant,
+        ),
     ) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = bgColor,
-            border = BorderStroke(2.dp, colors.cartoonInk),
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = "$label  $score",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.cartoonInk,
-                )
-                Text(
-                    text = "$bags bags",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = colors.inkMuted,
-                )
-            }
+            Text(
+                text = "$label $score",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (highlight) colors.onEmeraldContainer else colors.textPrimary,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                text = "$bags bags",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                color = colors.textSecondary,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }
 
 /**
- * Circular cartoon animal avatar directly above the nameplate,
- * with a compact "Bid / Tricks Won" badge (e.g., "3 / 4") right beside the name.
+ * Circular minimalist animal avatar directly above nameplate,
+ * with a clean single-line Material pill displaying Bid & Tricks Won.
  */
 @Composable
-private fun CartoonPlayerSeat(
-    animal: CartoonAnimal,
+private fun SpadesPlayerSeat(
+    animal: PlayerAnimal,
     name: String,
     bid: Int,
     tricks: Int,
@@ -632,72 +585,87 @@ private fun CartoonPlayerSeat(
     isTurn: Boolean,
     isPartner: Boolean,
     compact: Boolean,
-    avatarSize: androidx.compose.ui.unit.Dp = if (compact) 46.dp else 52.dp,
+    avatarSize: Dp = if (compact) 44.dp else 50.dp,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSpadesColors.current
-    val bidWonText = formatBidTricksBadge(bid, tricks)
+    val pillText = formatBidTricksPill(bid, tricks, verbose = !compact)
     val a11yDesc = "$name, Bid ${if (bid < 0) "pending" else if (bid == 0) "Nil" else bid}, Tricks won $tricks"
 
     Column(
-        modifier = modifier
-            .semantics { contentDescription = a11yDesc },
+        modifier = modifier.semantics { contentDescription = a11yDesc },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        // Circular animal avatar DIRECTLY ABOVE nameplate
-        CartoonAnimalAvatar(
+        // Minimalist circular animal avatar directly above nameplate
+        PlayerAvatar(
             animal = animal,
             size = avatarSize,
             isTurn = isTurn,
-            ringAccent = if (isPartner) colors.goldAccent else colors.cartoonInk,
+            ringAccent = if (isPartner) colors.emeraldAccent else colors.goldAccent,
         )
 
-        // Nameplate + compact Bid / Tricks Won badge right beside the name
+        // Sleek Material nameplate
         Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (isTurn) colors.goldAccent else colors.cardIvory,
-            border = BorderStroke(if (isTurn) 2.5.dp else 2.dp, colors.cartoonInk),
-            shadowElevation = if (isTurn) 4.dp else 1.dp,
+            shape = RoundedCornerShape(10.dp),
+            color = if (isTurn) {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+            },
+            border = BorderStroke(
+                width = if (isTurn) 1.5.dp else 1.dp,
+                color = if (isTurn) {
+                    if (isPartner) colors.emeraldAccent else colors.goldAccent
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                },
+            ),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     text = name,
                     style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = if (compact) 12.sp else 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 11.5.sp else 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                     ),
-                    color = colors.cartoonInk,
+                    color = colors.textPrimary,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Surface(
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (isPartner) colors.greenSoft else colors.skySoft,
-                    border = BorderStroke(1.5.dp, colors.cartoonInk),
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (isPartner) {
+                        colors.emeraldContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
                 ) {
                     Text(
-                        text = bidWonText,
+                        text = pillText,
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = if (compact) 10.sp else 11.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = if (compact) 9.5.sp else 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                         ),
-                        color = colors.cartoonInk,
+                        color = if (isPartner) colors.onEmeraldContainer else colors.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                     )
                 }
             }
         }
 
-        // Tiny fanned card-count indicator for opponents/partner
+        // Subtle card-count indicator for opponents/partner
         if (cardCount > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy((-5).dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
                 repeat(cardCount.coerceAtMost(4)) {
-                    CardBackView(width = 12.dp, height = 17.dp)
+                    CardBackView(width = 11.dp, height = 16.dp)
                 }
             }
         }
@@ -705,11 +673,11 @@ private fun CartoonPlayerSeat(
 }
 
 /**
- * Centered trick arena showing all played cards clearly,
- * with bouncy play-in animation AND smooth slide toward the trick winner before clearing.
+ * Centered trick arena with crisp balanced spacing, slide-to-center play animations,
+ * golden winning card highlight, and smooth slide toward trick winner before clearing.
  */
 @Composable
-private fun AnimatedTrickArena(
+private fun SpadesTrickArena(
     mode: GameMode,
     mySeat: Int,
     westSeat: Int,
@@ -719,7 +687,6 @@ private fun AnimatedTrickArena(
     northSlotLabel: String = "N",
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalSpadesColors.current
     val isTrickFull = trickPlays.size == mode.seatCount
     val winnerSeat = remember(trickPlays, isTrickFull) {
         if (isTrickFull) SpadesEngine.determineTrickWinner(trickPlays).seatIndex else -1
@@ -729,10 +696,10 @@ private fun AnimatedTrickArena(
     LaunchedEffect(isTrickFull, winnerSeat) {
         if (isTrickFull && winnerSeat >= 0) {
             slideProgress.snapTo(0f)
-            delay(500L) // Hold full trick so every card is easy to read
+            delay(500L)
             slideProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 550),
+                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
             )
         } else {
             slideProgress.snapTo(0f)
@@ -753,9 +720,9 @@ private fun AnimatedTrickArena(
     val slideModifier = Modifier.graphicsLayer {
         translationX = targetOffsetX * slideProgress.value * density
         translationY = targetOffsetY * slideProgress.value * density
-        alpha = 1f - (slideProgress.value * 0.7f)
-        scaleX = 1f - (slideProgress.value * 0.35f)
-        scaleY = 1f - (slideProgress.value * 0.35f)
+        alpha = 1f - (slideProgress.value * 0.72f)
+        scaleX = 1f - (slideProgress.value * 0.25f)
+        scaleY = 1f - (slideProgress.value * 0.25f)
     }
 
     val myPlay = trickPlays.firstOrNull { it.seatIndex == mySeat }
@@ -763,93 +730,86 @@ private fun AnimatedTrickArena(
     val northPlay = trickPlays.firstOrNull { it.seatIndex == northSeat }
     val eastPlay = trickPlays.firstOrNull { it.seatIndex == eastSeat }
 
-    val cardW = if (mode == GameMode.DUEL_1V1) 58.dp else 52.dp
-    val cardH = if (mode == GameMode.DUEL_1V1) 82.dp else 74.dp
+    val cardW = if (mode == GameMode.DUEL_1V1) 60.dp else 54.dp
+    val cardH = if (mode == GameMode.DUEL_1V1) 84.dp else 76.dp
 
     if (mode == GameMode.DUEL_1V1) {
         Column(
             modifier = modifier.then(slideModifier),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            TrickSlotAnimated(
+            TrickSlotView(
                 play = northPlay,
                 slotLabel = northSlotLabel,
                 isWinner = isTrickFull && northPlay?.seatIndex == winnerSeat,
                 enterFromY = -28f,
                 width = cardW,
                 height = cardH,
-                placeholderColor = colors.cartoonInk.copy(alpha = 0.25f),
             )
-            TrickSlotAnimated(
+            TrickSlotView(
                 play = myPlay,
                 slotLabel = "You",
                 isWinner = isTrickFull && myPlay?.seatIndex == winnerSeat,
                 enterFromY = 28f,
                 width = cardW,
                 height = cardH,
-                placeholderColor = colors.cartoonInk.copy(alpha = 0.25f),
             )
         }
     } else {
         Column(
             modifier = modifier.then(slideModifier),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            TrickSlotAnimated(
+            TrickSlotView(
                 play = northPlay,
                 slotLabel = "N",
                 isWinner = isTrickFull && northPlay?.seatIndex == winnerSeat,
                 enterFromY = -26f,
                 width = cardW,
                 height = cardH,
-                placeholderColor = colors.cartoonInk.copy(alpha = 0.25f),
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TrickSlotAnimated(
+                TrickSlotView(
                     play = westPlay,
                     slotLabel = "W",
                     isWinner = isTrickFull && westPlay?.seatIndex == winnerSeat,
                     enterFromX = -26f,
                     width = cardW,
                     height = cardH,
-                    placeholderColor = colors.cartoonInk.copy(alpha = 0.25f),
                 )
-                TrickSlotAnimated(
+                TrickSlotView(
                     play = eastPlay,
                     slotLabel = "E",
                     isWinner = isTrickFull && eastPlay?.seatIndex == winnerSeat,
                     enterFromX = 26f,
                     width = cardW,
                     height = cardH,
-                    placeholderColor = colors.cartoonInk.copy(alpha = 0.25f),
                 )
             }
-            TrickSlotAnimated(
+            TrickSlotView(
                 play = myPlay,
-                slotLabel = "You",
+                slotLabel = "S",
                 isWinner = isTrickFull && myPlay?.seatIndex == winnerSeat,
                 enterFromY = 26f,
                 width = cardW,
                 height = cardH,
-                placeholderColor = colors.cartoonInk.copy(alpha = 0.25f),
             )
         }
     }
 }
 
 @Composable
-private fun TrickSlotAnimated(
+private fun TrickSlotView(
     play: TrickPlay?,
     slotLabel: String,
     isWinner: Boolean,
-    width: androidx.compose.ui.unit.Dp,
-    height: androidx.compose.ui.unit.Dp,
-    placeholderColor: Color,
+    width: Dp,
+    height: Dp,
     enterFromX: Float = 0f,
     enterFromY: Float = 0f,
 ) {
@@ -858,7 +818,7 @@ private fun TrickSlotAnimated(
         LaunchedEffect(play.card.code) {
             anim.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
             )
         }
         PlayingCardView(
@@ -869,24 +829,28 @@ private fun TrickSlotAnimated(
             modifier = Modifier.graphicsLayer {
                 translationX = enterFromX * (1f - anim.value) * density
                 translationY = enterFromY * (1f - anim.value) * density
-                scaleX = 0.6f + 0.4f * anim.value
-                scaleY = 0.6f + 0.4f * anim.value
-                rotationZ = (if (enterFromX != 0f) enterFromX * 0.14f else enterFromY * 0.06f) * anim.value
+                scaleX = 0.88f + 0.12f * anim.value
+                scaleY = 0.88f + 0.12f * anim.value
+                alpha = 0.25f + 0.75f * anim.value
             },
         )
     } else {
         Box(
             modifier = Modifier
                 .size(width = width, height = height)
-                .clip(RoundedCornerShape(10.dp))
-                .background(placeholderColor.copy(alpha = 0.18f))
-                .border(1.8.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.Black.copy(alpha = 0.12f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp)),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = slotLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.72f),
+                color = Color.White.copy(alpha = 0.45f),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp),
             )
         }
     }

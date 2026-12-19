@@ -1,0 +1,62 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background -->
+    <path
+        android:fillColor="#202E3C"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#293A4B"
+        android:pathData="M54,14A40,40 0 1,1 53.9,14z" />
+    <!-- Ear tufts -->
+    <path
+        android:fillColor="#637E94"
+        android:pathData="M24,26 L42,36 L26,52 Z" />
+    <path
+        android:fillColor="#526B80"
+        android:pathData="M84,26 L66,36 L82,52 Z" />
+    <!-- Head & torso -->
+    <path
+        android:fillColor="#7390A8"
+        android:pathData="M54,30C73,30 85,43 85,62C85,78 72,88 54,88C36,88 23,78 23,62C23,43 35,30 54,30Z" />
+    <path
+        android:fillColor="#5F7B91"
+        android:pathData="M54,30C73,30 85,43 85,62C85,78 72,88 54,88Z" />
+    <!-- Facial discs -->
+    <path
+        android:fillColor="#E9EEF2"
+        android:pathData="M40,54m-13,0a13,13 0 1,1 26,0a13,13 0 1,1 -26,0" />
+    <path
+        android:fillColor="#DDE4E9"
+        android:pathData="M68,54m-13,0a13,13 0 1,1 26,0a13,13 0 1,1 -26,0" />
+    <!-- Subtle brow chevrons -->
+    <path
+        android:fillColor="#485E70"
+        android:pathData="M26,41 L54,48 L54,53 L26,46 Z" />
+    <path
+        android:fillColor="#3D5161"
+        android:pathData="M82,41 L54,48 L54,53 L82,46 Z" />
+    <!-- Eyes (amber ring + crisp pupil) -->
+    <path
+        android:fillColor="#E9C46A"
+        android:pathData="M41,54m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
+    <path
+        android:fillColor="#E9C46A"
+        android:pathData="M67,54m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" />
+    <path
+        android:fillColor="#1A2229"
+        android:pathData="M41,54m-3.2,0a3.2,3.2 0 1,1 6.4,0a3.2,3.2 0 1,1 -6.4,0" />
+    <path
+        android:fillColor="#1A2229"
+        android:pathData="M67,54m-3.2,0a3.2,3.2 0 1,1 6.4,0a3.2,3.2 0 1,1 -6.4,0" />
+    <!-- Minimal geometric beak -->
+    <path
+        android:fillColor="#D9A84E"
+        android:pathData="M49,59 L59,59 L54,70 Z" />
+    <!-- Chest feather arc -->
+    <path
+        android:fillColor="#CBD7E0"
+        android:pathData="M40,84C44,76 64,76 68,84C63,87 58,88 54,88C50,88 45,87 40,84Z" />
+</vector>
