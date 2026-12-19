@@ -144,17 +144,18 @@ class SoloSpadesViewModel(
             )
             scheduleBotIfNeeded()
         } else {
-            // Trick complete: pause briefly showing all cards in trick before resolving winner
+            val winningPlay = SpadesEngine.determineTrickWinner(updatedTrick)
+            val winnerName = cur.seatNames.getOrElse(winningPlay.seatIndex) { "Winner" }
             _state.value = cur.copy(
                 hands = updatedHands,
                 spadesBroken = updatedSpadesBroken,
                 currentTrick = updatedTrick,
                 turnSeat = -1,
-                statusBanner = "${cur.seatNames[seatIndex]} played ${card.displayName}",
+                statusBanner = "$winnerName wins the trick with ${winningPlay.card.displayName}",
             )
             botJob?.cancel()
             botJob = viewModelScope.launch {
-                delay(1250L)
+                delay(1650L)
                 resolveCompletedTrick()
             }
         }

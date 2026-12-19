@@ -1,14 +1,14 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -66,7 +67,9 @@ import kotlin.math.roundToInt
 /**
  * Dynamically calculated single-arc hand guaranteeing ALL cards (13 down to 1)
  * remain 100% visible with zero clipping or horizontal scrolling on phone and desktop.
- * Supports smooth hover lift (mouse/trackpad) and tap-to-preview + tap-again-to-play (touch).
+ * Supports BOTH:
+ * - Single tap on a valid card to play straight to center.
+ * - Dragging a valid card upward into the center play area and releasing to play.
  */
 @Composable
 fun FannedSpadesHand(
@@ -75,11 +78,24 @@ fun FannedSpadesHand(
     isPlayingTurn: Boolean,
     legalHand: Set<Card>,
     onCardPlayed: (Card) -> Unit,
+    onDragStateChange: (isDragging: Boolean, isOverDropZone: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = LocalSpadesColors.current
-    var previewCard by remember(hand, isPlayingTurn) { mutableStateOf<Card?>(null) }
     var hoveredCard by remember { mutableStateOf<Card?>(null) }
+    var draggingCard by remember { mutableStateOf<Card?>(null) }
+    var rawDragOffset by remember { mutableStateOf(Offset.Zero) }
+
+    val density = LocalDensity.current
+    val dropThresholdPx = with(density) { -68.dp.toPx() }
+
+    // Clear drag state if turn ends mid-gesture
+    LaunchedEffect(isPlayingTurn) {
+        if (!isPlayingTurn && draggingCard != null) {
+            draggingCard = null
+            rawDragOffset = Offset.Zero
+            onDragStateChange(false, false)
+        }
+    }
 
     // Snappy Material deal animation on new round
     val dealProgress = remember(roundNumber) { Animatable(0f) }
@@ -87,161 +103,162 @@ fun FannedSpadesHand(
         dealProgress.snapTo(0f)
         dealProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
         )
     }
 
-    val activePreview = if (isPlayingTurn) previewCard else null
+    val animatedReturnOffset by animateOffsetAsState(
+        targetValue = if (draggingCard != null) rawDragOffset else Offset.Zero,
+        animationSpec = if (draggingCard != null) {
+            spring(stiffness = Spring.StiffnessHigh)
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = 420f)
+        },
+        label = "card_drag_offset",
+    )
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(124.dp),
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        // Subtle single-line confirmation chip when a card is tapped to preview
-        AnimatedVisibility(
-            visible = activePreview != null,
-            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.94f),
-            exit = fadeOut(tween(100)),
-        ) {
-            activePreview?.let { selected ->
-                Surface(
-                    onClick = {
-                        previewCard = null
-                        onCardPlayed(selected)
-                    },
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    shadowElevation = 4.dp,
-                    modifier = Modifier
-                        .padding(bottom = 4.dp)
-                        .height(34.dp)
-                        .testTag("confirm_play_card_chip"),
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Play ${selected.displayName}",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
+        if (hand.isEmpty()) return@BoxWithConstraints
+
+        val containerMaxHeight = maxHeight
+        val count = hand.size
+        val usableWidth = (maxWidth - 12.dp).coerceAtLeast(240.dp)
+
+        // Dynamic card dimensions scaling smoothly with viewport width and remaining cards
+        val cardWidth = when {
+            usableWidth >= 620.dp -> (usableWidth * 0.12f).coerceIn(66.dp, 86.dp)
+            usableWidth >= 460.dp -> (usableWidth * 0.14f).coerceIn(58.dp, 76.dp)
+            count <= 6 -> 68.dp
+            count <= 9 -> 62.dp
+            else -> 54.dp
+        }.coerceAtMost(usableWidth * 0.28f)
+        val cardHeight = (cardWidth * 1.42f).coerceIn(76.dp, 108.dp)
+
+        val naturalGap = 6.dp
+        val idealTotalWidth = cardWidth * count + naturalGap * (count - 1).coerceAtLeast(0)
+        val step = if (count <= 1) {
+            0.dp
+        } else if (idealTotalWidth <= usableWidth) {
+            cardWidth + naturalGap
+        } else {
+            // Guarantees every card's corner rank + suit stays fully visible in viewport
+            (usableWidth - cardWidth) / (count - 1)
         }
+        val totalSpan = cardWidth + step * (count - 1).coerceAtLeast(0)
+        val startX = (maxWidth - totalSpan) / 2f
 
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(124.dp),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            if (hand.isEmpty()) return@BoxWithConstraints
+        val midIndex = (count - 1) / 2f
+        val maxAngle = if (count <= 2) 0f else if (count <= 6) 3.5f else 6f
+        val maxArcDp = if (count <= 2) 0f else if (count <= 6) 4f else 10f
 
-            val containerMaxHeight = maxHeight
-            val count = hand.size
-            val usableWidth = (maxWidth - 12.dp).coerceAtLeast(240.dp)
+        Box(modifier = Modifier.fillMaxSize()) {
+            hand.forEachIndexed { index, card ->
+                val norm = if (count <= 1) 0f else (index - midIndex) / midIndex.coerceAtLeast(1f)
+                val isPlayable = !isPlayingTurn || card in legalHand
+                val isDimmed = isPlayingTurn && !isPlayable
+                val isDragging = draggingCard == card
+                val isHovered = isPlayingTurn && isPlayable && card == hoveredCard && draggingCard == null
+                val isPopped = isDragging || isHovered
 
-            // Dynamic card dimensions scaling smoothly with viewport width and remaining cards
-            val cardWidth = when {
-                usableWidth >= 620.dp -> (usableWidth * 0.12f).coerceIn(66.dp, 86.dp)
-                usableWidth >= 460.dp -> (usableWidth * 0.14f).coerceIn(58.dp, 76.dp)
-                count <= 6 -> 68.dp
-                count <= 9 -> 62.dp
-                else -> 54.dp
-            }.coerceAtMost(usableWidth * 0.28f)
-            val cardHeight = (cardWidth * 1.42f).coerceIn(76.dp, 108.dp)
+                val fanRotation = when {
+                    isDragging -> (rawDragOffset.x * 0.04f).coerceIn(-12f, 12f)
+                    isHovered -> norm * 1.2f
+                    else -> norm * maxAngle
+                }
+                val arcDropDp = (norm * norm) * maxArcDp
+                val dealDropPx = with(density) { (1f - dealProgress.value) * 26.dp.toPx() }
+                val dealAlpha = 0.2f + 0.8f * dealProgress.value
 
-            val naturalGap = 6.dp
-            val idealTotalWidth = cardWidth * count + naturalGap * (count - 1).coerceAtLeast(0)
-            val step = if (count <= 1) {
-                0.dp
-            } else if (idealTotalWidth <= usableWidth) {
-                cardWidth + naturalGap
-            } else {
-                // Guarantees every card's corner rank + suit stays fully visible in viewport
-                (usableWidth - cardWidth) / (count - 1)
-            }
-            val totalSpan = cardWidth + step * (count - 1).coerceAtLeast(0)
-            val startX = (maxWidth - totalSpan) / 2f
+                val targetX = startX + step * index
+                val xPx = with(density) { targetX.toPx() }
+                val baseYPx = with(density) { (containerMaxHeight - cardHeight - 8.dp).toPx() }
+                val arcPx = with(density) { arcDropDp.dp.toPx() }
+                val activeDrag = if (isDragging) animatedReturnOffset else Offset.Zero
+                val liftDp = if (isHovered) (-12).dp else 0.dp
 
-            val density = LocalDensity.current
-            val midIndex = (count - 1) / 2f
-            val maxAngle = if (count <= 2) 0f else if (count <= 6) 3.5f else 6f
-            val maxArcDp = if (count <= 2) 0f else if (count <= 6) 4f else 10f
-
-            Box(modifier = Modifier.fillMaxSize()) {
-                hand.forEachIndexed { index, card ->
-                    val norm = if (count <= 1) 0f else (index - midIndex) / midIndex.coerceAtLeast(1f)
-                    val isPlayable = !isPlayingTurn || card in legalHand
-                    val isDimmed = isPlayingTurn && !isPlayable
-                    val isSelected = isPlayingTurn && card == previewCard
-                    val isHovered = isPlayingTurn && isPlayable && card == hoveredCard
-                    val isPopped = isSelected || isHovered
-
-                    val fanRotation = if (isPopped) norm * 1.2f else norm * maxAngle
-                    val arcDropDp = (norm * norm) * maxArcDp
-                    val dealDropPx = with(density) { (1f - dealProgress.value) * 26.dp.toPx() }
-                    val dealAlpha = 0.2f + 0.8f * dealProgress.value
-
-                    val targetX = startX + step * index
-                    val xPx = with(density) { targetX.toPx() }
-                    val baseYPx = with(density) { (containerMaxHeight - cardHeight - 8.dp).toPx() }
-                    val arcPx = with(density) { arcDropDp.dp.toPx() }
-                    val liftDp = when {
-                        isSelected -> (-18).dp
-                        isHovered -> (-12).dp
-                        else -> 0.dp
-                    }
-
-                    PlayingCardView(
-                        card = card,
-                        width = cardWidth,
-                        height = cardHeight,
-                        playable = isPlayingTurn && isPlayable,
-                        dimmed = isDimmed,
-                        highlighted = isPopped,
-                        liftOffset = liftDp,
-                        modifier = Modifier
-                            .zIndex(if (isSelected) 30f else if (isHovered) 25f else index.toFloat())
-                            .offset {
-                                IntOffset(
-                                    x = xPx.roundToInt(),
-                                    y = (baseYPx + arcPx - (if (count <= 6) 0f else with(density) { 4.dp.toPx() }) + dealDropPx).roundToInt(),
-                                )
-                            }
-                            .graphicsLayer {
-                                rotationZ = fanRotation
-                                alpha = dealAlpha
-                            }
-                            .pointerInput(card, isPlayable) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Main)
-                                        when (event.type) {
-                                            PointerEventType.Enter -> if (isPlayable) hoveredCard = card
-                                            PointerEventType.Exit -> if (hoveredCard == card) hoveredCard = null
-                                            else -> Unit
-                                        }
+                PlayingCardView(
+                    card = card,
+                    width = cardWidth,
+                    height = cardHeight,
+                    playable = isPlayingTurn && isPlayable,
+                    dimmed = isDimmed,
+                    highlighted = isPopped,
+                    liftOffset = liftDp,
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 100f else if (isHovered) 25f else index.toFloat())
+                        .offset {
+                            IntOffset(
+                                x = (xPx + activeDrag.x).roundToInt(),
+                                y = (baseYPx + arcPx - (if (count <= 6) 0f else with(density) { 4.dp.toPx() }) + dealDropPx + activeDrag.y).roundToInt(),
+                            )
+                        }
+                        .graphicsLayer {
+                            rotationZ = fanRotation
+                            alpha = dealAlpha
+                            val s = if (isDragging) 1.06f else 1f
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .pointerInput(card, isPlayingTurn, isPlayable) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    when (event.type) {
+                                        PointerEventType.Enter -> if (isPlayingTurn && isPlayable) hoveredCard = card
+                                        PointerEventType.Exit -> if (hoveredCard == card) hoveredCard = null
+                                        else -> Unit
                                     }
                                 }
-                            },
-                        onClick = if (isPlayingTurn && isPlayable) {
-                            {
-                                if (previewCard == card) {
-                                    previewCard = null
-                                    onCardPlayed(card)
-                                } else {
-                                    previewCard = card
-                                }
                             }
-                        } else null,
-                    )
-                }
+                        }
+                        .pointerInput(card, isPlayingTurn, isPlayable) {
+                            if (!isPlayingTurn || !isPlayable) return@pointerInput
+                            detectDragGestures(
+                                onDragStart = {
+                                    draggingCard = card
+                                    rawDragOffset = Offset.Zero
+                                    onDragStateChange(true, false)
+                                },
+                                onDragCancel = {
+                                    draggingCard = null
+                                    rawDragOffset = Offset.Zero
+                                    onDragStateChange(false, false)
+                                },
+                                onDragEnd = {
+                                    val shouldPlay = rawDragOffset.y <= dropThresholdPx
+                                    draggingCard = null
+                                    rawDragOffset = Offset.Zero
+                                    onDragStateChange(false, false)
+                                    if (shouldPlay) {
+                                        onCardPlayed(card)
+                                    }
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val updated = rawDragOffset + dragAmount
+                                    rawDragOffset = Offset(
+                                        x = updated.x,
+                                        y = updated.y.coerceAtMost(24f),
+                                    )
+                                    onDragStateChange(true, rawDragOffset.y <= dropThresholdPx)
+                                },
+                            )
+                        },
+                    onClick = if (isPlayingTurn && isPlayable) {
+                        {
+                            // Direct single tap throws the valid card straight to the center play area
+                            draggingCard = null
+                            rawDragOffset = Offset.Zero
+                            onDragStateChange(false, false)
+                            onCardPlayed(card)
+                        }
+                    } else null,
+                )
             }
         }
     }
@@ -451,10 +468,11 @@ fun SpadesRoundOrMatchOverlay(
                 state.roundSummary?.teamDeltas?.forEach { delta ->
                     val isMine = delta.teamIndex == myTeam
                     val teamLabel = if (isMine) {
-                        if (state.mode == GameMode.DUEL_1V1) "You" else "Your Team"
+                        if (state.mode == GameMode.DUEL_1V1) "You" else "Team A"
                     } else {
-                        if (state.mode == GameMode.DUEL_1V1) "Opponent" else "Opponents"
+                        if (state.mode == GameMode.DUEL_1V1) "Opponent" else "Team B"
                     }
+                    val trickWord = if (delta.tricksWon == 1) "Trick" else "Tricks"
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -485,7 +503,7 @@ fun SpadesRoundOrMatchOverlay(
                                     softWrap = false,
                                 )
                                 Text(
-                                    text = "Won ${delta.tricksWon} / Bid ${delta.bidTotal} • ${delta.newBags} bags",
+                                    text = "${delta.tricksWon} $trickWord • Bid ${delta.bidTotal} • ${delta.newBags} over",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -590,8 +608,8 @@ fun SpadesRulesDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RuleLine("Spades (♠) are always trump and beat other suits.")
                 RuleLine("Follow the led suit when possible. Spades cannot be led until broken.")
-                RuleLine("Bid tricks to win: 10 pts per bid trick made, +1 bag per extra trick.")
-                RuleLine("Every 10 bags incur a −100 penalty. Nil (0) scores +100 or −100.")
+                RuleLine("Bid how many tricks you'll win: 10 pts per bid trick, +1 overtrick per extra trick.")
+                RuleLine("Every 10 overtricks incur a −100 penalty. Nil (0) scores +100 or −100.")
             }
         },
         confirmButton = {

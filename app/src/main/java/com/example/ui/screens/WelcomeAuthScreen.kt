@@ -271,7 +271,7 @@ fun WelcomeAuthScreen(
 
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "Nil bids • 10-bag penalty • Real-time sync",
+                text = "Nil bids • Overtrick penalty • Real-time sync",
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.textTertiary,
                 textAlign = TextAlign.Center,

@@ -1,8 +1,10 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,6 +47,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -126,13 +129,14 @@ private fun buildBotNumberMap(seatIsBot: List<Boolean>): Map<Int, Int> {
     return map
 }
 
-private fun formatBidTricksPill(bid: Int, tricks: Int, verbose: Boolean): String {
+private fun formatBidTricksPill(bid: Int, tricks: Int): String {
     val bidText = when {
         bid < 0 -> "—"
         bid == 0 -> "Nil"
         else -> bid.toString()
     }
-    return if (verbose) "Bid $bidText • $tricks" else "$bidText / $tricks"
+    val trickWord = if (tricks == 1) "Trick" else "Tricks"
+    return "Bid $bidText • $tricks $trickWord"
 }
 
 @Composable
@@ -146,6 +150,8 @@ fun SpadesTableView(
 ) {
     val colors = LocalSpadesColors.current
     var showRulesDialog by remember { mutableStateOf(false) }
+    var isDraggingCard by remember { mutableStateOf(false) }
+    var isOverDropZone by remember { mutableStateOf(false) }
 
     val botNumbers = remember(state.seatIsBot) { buildBotNumberMap(state.seatIsBot) }
     val relativeSeat: (Int) -> Int = { offset ->
@@ -160,6 +166,56 @@ fun SpadesTableView(
         } else {
             emptySet()
         }
+    }
+
+    // Hold completed trick briefly even when Firestore clears currentTrick immediately on the 4th card
+    var heldCompletedTrick by remember(state.roundNumber) { mutableStateOf<List<TrickPlay>>(emptyList()) }
+    var lastPartialTrick by remember(state.roundNumber) { mutableStateOf<List<TrickPlay>>(emptyList()) }
+    var lastSeenTrickCardKey by remember(state.roundNumber) { mutableStateOf("") }
+
+    val currentLastCardKey = remember(state.lastTrick) {
+        state.lastTrick.map { it.card.code }.sorted().joinToString(",")
+    }
+
+    LaunchedEffect(state.currentTrick, currentLastCardKey, state.mode) {
+        if (state.currentTrick.size == state.mode.seatCount) {
+            heldCompletedTrick = state.currentTrick
+            lastSeenTrickCardKey = state.currentTrick.map { it.card.code }.sorted().joinToString(",")
+            lastPartialTrick = emptyList()
+        } else if (state.currentTrick.isNotEmpty()) {
+            lastPartialTrick = state.currentTrick
+            heldCompletedTrick = emptyList()
+        } else if (
+            state.lastTrick.size == state.mode.seatCount &&
+            currentLastCardKey.isNotEmpty() &&
+            currentLastCardKey != lastSeenTrickCardKey
+        ) {
+            // Reconstruct the 4th card's true seat from the cached partial trick
+            val reconstructed = if (lastPartialTrick.size == state.mode.seatCount - 1) {
+                val partialCodes = lastPartialTrick.map { it.card.code }.toSet()
+                val usedSeats = lastPartialTrick.map { it.seatIndex }.toSet()
+                val missingSeat = (0 until state.mode.seatCount).firstOrNull { it !in usedSeats } ?: 0
+                val fourthCard = state.lastTrick.firstOrNull { it.card.code !in partialCodes }?.card
+                if (fourthCard != null) lastPartialTrick + TrickPlay(missingSeat, fourthCard) else state.lastTrick
+            } else {
+                state.lastTrick
+            }
+            heldCompletedTrick = reconstructed
+            lastSeenTrickCardKey = currentLastCardKey
+            lastPartialTrick = emptyList()
+            delay(1600L)
+            heldCompletedTrick = emptyList()
+        }
+    }
+
+    val displayedTrick = when {
+        state.currentTrick.isNotEmpty() -> state.currentTrick
+        heldCompletedTrick.isNotEmpty() -> heldCompletedTrick
+        else -> emptyList()
+    }
+    val isTrickComplete = displayedTrick.size == state.mode.seatCount
+    val winningSeatForHighlight = remember(displayedTrick, isTrickComplete) {
+        if (isTrickComplete) SpadesEngine.determineTrickWinner(displayedTrick).seatIndex else -1
     }
 
     val myTeam = state.mySeatIndex % 2
@@ -179,16 +235,14 @@ fun SpadesTableView(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Sleek top HUD bar: Back • Team Scores • Round/Trump • Rules
-                TableHudBar(
+                // Prominent, always-visible Material 3 Scoreboard Card at top
+                ScoreboardHeader(
                     roundNumber = state.roundNumber,
                     targetScore = state.targetScore,
                     myTeamScore = state.teamScores.getOrElse(myTeam) { 0 },
-                    myTeamBags = state.teamBags.getOrElse(myTeam) { 0 },
                     oppTeamScore = state.teamScores.getOrElse(oppTeam) { 0 },
-                    oppTeamBags = state.teamBags.getOrElse(oppTeam) { 0 },
-                    myTeamLabel = if (state.mode == GameMode.DUEL_1V1) "You" else "Us",
-                    oppTeamLabel = if (state.mode == GameMode.DUEL_1V1) "Rival" else "Them",
+                    myTeamLabel = if (state.mode == GameMode.DUEL_1V1) "You" else "Team A",
+                    oppTeamLabel = if (state.mode == GameMode.DUEL_1V1) "Rival" else "Team B",
                     spadesBroken = state.spadesBroken,
                     onExit = onExit,
                     onShowRules = { showRulesDialog = true },
@@ -197,7 +251,7 @@ fun SpadesTableView(
                         .widthIn(max = 700.dp),
                 )
 
-                // Main Playing Area: Avatars + Centered Animated Trick Arena + Bidding Modal
+                // Main Playing Area: Avatars + Center Trick + Drag Drop-Zone + Bidding Modal
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -205,6 +259,34 @@ fun SpadesTableView(
                         .widthIn(max = 700.dp)
                         .padding(vertical = 4.dp),
                 ) {
+                    // Subtle glowing drop-zone indicator when user drags a card upward
+                    if (isDraggingCard) {
+                        val zoneColor by animateColorAsState(
+                            targetValue = if (isOverDropZone) colors.emeraldAccent else colors.goldAccent.copy(alpha = 0.55f),
+                            animationSpec = tween(140),
+                            label = "drop_zone_color",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(if (state.mode == GameMode.DUEL_1V1) 168.dp else 210.dp)
+                                .drawBehind {
+                                    drawCircle(
+                                        color = zoneColor.copy(alpha = if (isOverDropZone) 0.16f else 0.06f),
+                                        radius = size.minDimension / 2f,
+                                    )
+                                    drawCircle(
+                                        color = zoneColor,
+                                        radius = size.minDimension / 2f,
+                                        style = Stroke(
+                                            width = if (isOverDropZone) 2.5.dp.toPx() else 1.5.dp.toPx(),
+                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f),
+                                        ),
+                                    )
+                                },
+                        )
+                    }
+
                     if (state.mode == GameMode.DUEL_1V1) {
                         val oppSeat = relativeSeat(1)
                         val oppBot = state.seatIsBot.getOrElse(oppSeat) { false }
@@ -217,7 +299,7 @@ fun SpadesTableView(
                             bid = state.seatBids.getOrElse(oppSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(oppSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(oppSeat) { 0 },
-                            isTurn = state.turnSeat == oppSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING),
+                            isTurn = (state.turnSeat == oppSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING)) || winningSeatForHighlight == oppSeat,
                             isPartner = false,
                             compact = false,
                             modifier = Modifier.align(Alignment.TopCenter),
@@ -229,7 +311,7 @@ fun SpadesTableView(
                             westSeat = -1,
                             northSeat = oppSeat,
                             eastSeat = -1,
-                            trickPlays = state.currentTrick,
+                            trickPlays = displayedTrick,
                             northSlotLabel = oppName,
                             modifier = Modifier.align(Alignment.Center),
                         )
@@ -248,7 +330,7 @@ fun SpadesTableView(
                             bid = state.seatBids.getOrElse(northSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(northSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(northSeat) { 0 },
-                            isTurn = state.turnSeat == northSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING),
+                            isTurn = (state.turnSeat == northSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING)) || winningSeatForHighlight == northSeat,
                             isPartner = true,
                             compact = false,
                             modifier = Modifier.align(Alignment.TopCenter),
@@ -260,7 +342,7 @@ fun SpadesTableView(
                             bid = state.seatBids.getOrElse(westSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(westSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(westSeat) { 0 },
-                            isTurn = state.turnSeat == westSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING),
+                            isTurn = (state.turnSeat == westSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING)) || winningSeatForHighlight == westSeat,
                             isPartner = false,
                             compact = true,
                             modifier = Modifier.align(Alignment.CenterStart),
@@ -272,7 +354,7 @@ fun SpadesTableView(
                             bid = state.seatBids.getOrElse(eastSeat) { -1 },
                             tricks = state.seatTricks.getOrElse(eastSeat) { 0 },
                             cardCount = state.seatCardCounts.getOrElse(eastSeat) { 0 },
-                            isTurn = state.turnSeat == eastSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING),
+                            isTurn = (state.turnSeat == eastSeat && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING)) || winningSeatForHighlight == eastSeat,
                             isPartner = false,
                             compact = true,
                             modifier = Modifier.align(Alignment.CenterEnd),
@@ -284,25 +366,38 @@ fun SpadesTableView(
                             westSeat = westSeat,
                             northSeat = northSeat,
                             eastSeat = eastSeat,
-                            trickPlays = state.currentTrick,
+                            trickPlays = displayedTrick,
                             modifier = Modifier.align(Alignment.Center),
                         )
                     }
 
                     // Minimal status pill at bottom of felt when not bidding
                     if (!(state.phase == RoundPhase.BIDDING && isMyTurn)) {
+                        val statusText = when {
+                            isDraggingCard && isOverDropZone -> "Release to play card"
+                            isDraggingCard -> "Drag up to center"
+                            else -> state.statusBanner
+                        }
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.86f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                            color = if (isDraggingCard && isOverDropZone) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDraggingCard && isOverDropZone) colors.emeraldAccent
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                            ),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .padding(bottom = 2.dp),
                         ) {
                             Text(
-                                text = state.statusBanner,
+                                text = statusText,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = colors.textPrimary,
+                                color = if (isDraggingCard && isOverDropZone) colors.onEmeraldContainer else colors.textPrimary,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
@@ -332,7 +427,8 @@ fun SpadesTableView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 760.dp),
+                        .widthIn(max = 760.dp)
+                        .zIndex(10f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val myName = strictSeatName(
@@ -352,7 +448,7 @@ fun SpadesTableView(
                         bid = state.seatBids.getOrElse(state.mySeatIndex) { -1 },
                         tricks = state.seatTricks.getOrElse(state.mySeatIndex) { 0 },
                         cardCount = 0,
-                        isTurn = isMyTurn && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING),
+                        isTurn = (isMyTurn && state.phase in listOf(RoundPhase.BIDDING, RoundPhase.PLAYING)) || winningSeatForHighlight == state.mySeatIndex,
                         isPartner = true,
                         compact = false,
                         avatarSize = 44.dp,
@@ -365,6 +461,10 @@ fun SpadesTableView(
                         isPlayingTurn = state.phase == RoundPhase.PLAYING && isMyTurn,
                         legalHand = legalHand,
                         onCardPlayed = onCardPlayed,
+                        onDragStateChange = { dragging, overZone ->
+                            isDraggingCard = dragging
+                            isOverDropZone = overZone
+                        },
                     )
                 }
             }
@@ -412,7 +512,6 @@ private fun EmeraldFeltTableSurface(
                             radius = size.maxDimension * 0.72f,
                         )
                     )
-                    // Subtle hairline ellipse marking the center trick zone
                     drawCircle(
                         color = colors.goldAccent.copy(alpha = 0.14f),
                         radius = size.minDimension * 0.31f,
@@ -431,14 +530,17 @@ private fun EmeraldFeltTableSurface(
     }
 }
 
+/**
+ * Prominent, always-visible high-contrast Material 3 scoreboard card at the top
+ * displaying both teams' total scores, round number, and target score, with subtle
+ * pop/highlight animation whenever scores update.
+ */
 @Composable
-private fun TableHudBar(
+private fun ScoreboardHeader(
     roundNumber: Int,
     targetScore: Int,
     myTeamScore: Int,
-    myTeamBags: Int,
     oppTeamScore: Int,
-    oppTeamBags: Int,
     myTeamLabel: String,
     oppTeamLabel: String,
     spadesBroken: Boolean,
@@ -450,11 +552,11 @@ private fun TableHudBar(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.size(48.dp),
         ) {
@@ -471,45 +573,62 @@ private fun TableHudBar(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // Unified elevated M3 scoreboard card
+        Surface(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
-            ScorePill(
-                label = myTeamLabel,
-                score = myTeamScore,
-                bags = myTeamBags,
-                highlight = true,
-            )
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
-                border = BorderStroke(
-                    1.dp,
-                    if (spadesBroken) colors.goldAccent.copy(alpha = 0.5f)
-                    else MaterialTheme.colorScheme.outlineVariant,
-                ),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(
-                    text = if (spadesBroken) "R$roundNumber • ♠" else "R$roundNumber / $targetScore",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (spadesBroken) colors.goldAccent else colors.textSecondary,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                AnimatedScoreSlot(
+                    label = myTeamLabel,
+                    score = myTeamScore,
+                    accent = colors.emeraldAccent,
+                    modifier = Modifier.weight(1f),
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                ) {
+                    Text(
+                        text = "R$roundNumber",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (spadesBroken) colors.goldAccent else colors.textPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = if (spadesBroken) "♠ Broken" else "To $targetScore",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                        color = if (spadesBroken) colors.goldAccent else colors.textSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+
+                AnimatedScoreSlot(
+                    label = oppTeamLabel,
+                    score = oppTeamScore,
+                    accent = colors.goldAccent,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            ScorePill(
-                label = oppTeamLabel,
-                score = oppTeamScore,
-                bags = oppTeamBags,
-                highlight = false,
-            )
         }
 
         Surface(
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.size(48.dp),
         ) {
@@ -529,43 +648,58 @@ private fun TableHudBar(
 }
 
 @Composable
-private fun ScorePill(
+private fun AnimatedScoreSlot(
     label: String,
     score: Int,
-    bags: Int,
-    highlight: Boolean,
+    accent: Color,
+    modifier: Modifier = Modifier,
 ) {
-    val colors = LocalSpadesColors.current
+    val popScale = remember { Animatable(1f) }
+    val flashAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(score) {
+        if (score != 0) {
+            popScale.snapTo(1.22f)
+            flashAlpha.snapTo(0.45f)
+            popScale.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 360f))
+            flashAlpha.animateTo(0f, tween(520))
+        }
+    }
+
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = if (highlight) {
-            colors.emeraldContainer.copy(alpha = 0.92f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
-        },
-        border = BorderStroke(
-            1.dp,
-            if (highlight) colors.emeraldAccent.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = accent.copy(alpha = 0.12f + flashAlpha.value * 0.45f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.28f + flashAlpha.value * 0.5f)),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "$label $score",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (highlight) colors.onEmeraldContainer else colors.textPrimary,
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "$bags bags",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                color = colors.textSecondary,
+                text = "$score",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                ),
+                color = accent,
                 maxLines = 1,
                 softWrap = false,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
+                },
             )
         }
     }
@@ -573,7 +707,8 @@ private fun ScorePill(
 
 /**
  * Circular minimalist animal avatar directly above nameplate,
- * with a clean single-line Material pill displaying Bid & Tricks Won.
+ * with a clean single-line Material pill directly below displaying Bid & Tricks Won
+ * (e.g. "Bid 3 • 2 Tricks").
  */
 @Composable
 private fun SpadesPlayerSeat(
@@ -589,13 +724,13 @@ private fun SpadesPlayerSeat(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSpadesColors.current
-    val pillText = formatBidTricksPill(bid, tricks, verbose = !compact)
-    val a11yDesc = "$name, Bid ${if (bid < 0) "pending" else if (bid == 0) "Nil" else bid}, Tricks won $tricks"
+    val pillText = formatBidTricksPill(bid, tricks)
+    val a11yDesc = "$name, $pillText"
 
     Column(
         modifier = modifier.semantics { contentDescription = a11yDesc },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         // Minimalist circular animal avatar directly above nameplate
         PlayerAvatar(
@@ -605,13 +740,13 @@ private fun SpadesPlayerSeat(
             ringAccent = if (isPartner) colors.emeraldAccent else colors.goldAccent,
         )
 
-        // Sleek Material nameplate
+        // Strict nameplate ("Bot 1" / "Bot 2" / "Bot 3" or friend's first name)
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(9.dp),
             color = if (isTurn) {
                 MaterialTheme.colorScheme.surfaceContainerHighest
             } else {
-                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.88f)
+                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.90f)
             },
             border = BorderStroke(
                 width = if (isTurn) 1.5.dp else 1.dp,
@@ -622,43 +757,45 @@ private fun SpadesPlayerSeat(
                 },
             ),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = if (compact) 11.5.sp else 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (isPartner) {
-                        colors.emeraldContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                ) {
-                    Text(
-                        text = pillText,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = if (compact) 9.5.sp else 10.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = if (isPartner) colors.onEmeraldContainer else colors.textSecondary,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                    )
-                }
-            }
+            Text(
+                text = name,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = if (compact) 11.5.sp else 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = colors.textPrimary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
+            )
+        }
+
+        // Compact single-line Material pill directly below name showing Bid & Tricks
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (isPartner) {
+                colors.emeraldContainer.copy(alpha = 0.92f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+            },
+            border = BorderStroke(
+                1.dp,
+                if (isPartner) colors.emeraldAccent.copy(alpha = 0.35f)
+                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+            ),
+        ) {
+            Text(
+                text = pillText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (compact) 9.sp else 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = if (isPartner) colors.onEmeraldContainer else colors.textSecondary,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp),
+            )
         }
 
         // Subtle card-count indicator for opponents/partner
@@ -673,8 +810,9 @@ private fun SpadesPlayerSeat(
 }
 
 /**
- * Centered trick arena with crisp balanced spacing, slide-to-center play animations,
- * golden winning card highlight, and smooth slide toward trick winner before clearing.
+ * Centered trick arena with balanced non-overlapping spacing, slide-to-center play animations,
+ * golden winning card highlight, at least 1.1 full seconds pause showing all played cards,
+ * and smooth slide toward the trick winner before clearing.
  */
 @Composable
 private fun SpadesTrickArena(
@@ -696,10 +834,11 @@ private fun SpadesTrickArena(
     LaunchedEffect(isTrickFull, winnerSeat) {
         if (isTrickFull && winnerSeat >= 0) {
             slideProgress.snapTo(0f)
-            delay(500L)
+            // Hold ALL played cards clearly visible for at least 1 full second (1100ms) with winning highlight!
+            delay(1100L)
             slideProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
             )
         } else {
             slideProgress.snapTo(0f)
@@ -730,14 +869,14 @@ private fun SpadesTrickArena(
     val northPlay = trickPlays.firstOrNull { it.seatIndex == northSeat }
     val eastPlay = trickPlays.firstOrNull { it.seatIndex == eastSeat }
 
-    val cardW = if (mode == GameMode.DUEL_1V1) 60.dp else 54.dp
-    val cardH = if (mode == GameMode.DUEL_1V1) 84.dp else 76.dp
+    val cardW = if (mode == GameMode.DUEL_1V1) 60.dp else 52.dp
+    val cardH = if (mode == GameMode.DUEL_1V1) 84.dp else 74.dp
 
     if (mode == GameMode.DUEL_1V1) {
         Column(
             modifier = modifier.then(slideModifier),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             TrickSlotView(
                 play = northPlay,
@@ -771,7 +910,7 @@ private fun SpadesTrickArena(
                 height = cardH,
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TrickSlotView(
@@ -818,7 +957,7 @@ private fun TrickSlotView(
         LaunchedEffect(play.card.code) {
             anim.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 210, easing = FastOutSlowInEasing),
             )
         }
         PlayingCardView(
