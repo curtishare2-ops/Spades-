@@ -19,4 +19,5 @@
     <string name="find_friends_hint">Friend Code or Google Email</string>
     <string name="send_friend_request">Add Friend</string>
     <string name="sign_out">Sign Out</string>
+    <string name="leave_table">Leave Table</string>
 </resources>

@@ -252,6 +252,12 @@ class SoloSpadesViewModel(
         }
     }
 
+    fun resetMatch() {
+        botJob?.cancel()
+        botJob = null
+        _state.value = SoloGameState()
+    }
+
     override fun onCleared() {
         super.onCleared()
         botJob?.cancel()

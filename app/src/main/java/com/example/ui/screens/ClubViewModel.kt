@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FriendRequest
 import com.example.data.FriendRequestStatus
+import com.example.data.LeaveLobbyOutcome
 import com.example.data.PlayerLookup
 import com.example.data.SpadesMatch
 import com.example.data.SpadesRepository
@@ -234,6 +235,26 @@ class ClubViewModel(
             repository.cancelWaitingMatch(matchId).fold(
                 onSuccess = { onCancelled() },
                 onFailure = { e -> _actionFeedback.value = e.localizedMessage ?: "Could not close table" },
+            )
+        }
+    }
+
+    fun leaveWaitingMatch(roomCode: String, onComplete: (left: Boolean) -> Unit) {
+        viewModelScope.launch {
+            repository.leaveWaitingMatch(roomCode).fold(
+                onSuccess = { outcome ->
+                    _actionFeedback.value = when (outcome) {
+                        is LeaveLobbyOutcome.ClosedRoom -> "Table $roomCode closed"
+                        is LeaveLobbyOutcome.TransferredHost -> "Left table $roomCode • ${outcome.newHostFirstName} is now host"
+                        is LeaveLobbyOutcome.LeftTable -> "Left table $roomCode"
+                        is LeaveLobbyOutcome.MatchAlreadyStarted -> null
+                    }
+                    onComplete(true)
+                },
+                onFailure = { e ->
+                    _actionFeedback.value = e.localizedMessage ?: "Could not leave table"
+                    onComplete(false)
+                },
             )
         }
     }

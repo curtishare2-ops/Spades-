@@ -763,9 +763,114 @@ class SpadesRepository(
         }
     }
 
+    /**
+     * Atomically removes the current user from an unstarted (WAITING) lobby.
+     * - Non-host: vacates their seat and removes them from member/visibility lists.
+     * - Host with other seated humans: transfers hostId to the next seated human and notifies remaining players.
+     * - Sole host: deletes the WAITING room document.
+     */
+    suspend fun leaveWaitingMatch(roomCode: String): Result<LeaveLobbyOutcome> {
+        val path = "matches/$roomCode"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("matches").document(roomCode)
+            val outcome = db.runTransaction { transaction ->
+                val snap = transaction.get(ref)
+                if (!snap.exists()) {
+                    return@runTransaction LeaveLobbyOutcome.ClosedRoom
+                }
+                val current = snap.toObject(SpadesMatch::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    ?: return@runTransaction LeaveLobbyOutcome.ClosedRoom
+
+                if (current.status != MatchStatus.WAITING.name) {
+                    return@runTransaction LeaveLobbyOutcome.MatchAlreadyStarted
+                }
+                if (uid !in current.memberUids) {
+                    return@runTransaction LeaveLobbyOutcome.LeftTable
+                }
+
+                val leavingSeatIndex = current.seatUids.indexOf(uid)
+                val leavingFirstName = current.seatNames
+                    .getOrNull(leavingSeatIndex)
+                    ?.trim()
+                    ?.split(Regex("\\s+"))
+                    ?.firstOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Player"
+
+                val remainingMembers = current.memberUids.filterNot { it == uid }
+                val updatedSeatUids = current.seatUids.map { seatUid ->
+                    if (seatUid == uid) "OPEN" else seatUid
+                }
+                val updatedSeatNames = current.seatNames.mapIndexed { idx, name ->
+                    if (current.seatUids.getOrNull(idx) == uid) "Open Seat ${idx + 1}" else name
+                }
+
+                if (uid == current.hostId) {
+                    if (remainingMembers.isEmpty()) {
+                        transaction.delete(ref)
+                        LeaveLobbyOutcome.ClosedRoom
+                    } else {
+                        val newHostUid = current.seatUids.firstOrNull { it in remainingMembers }
+                            ?: remainingMembers.first()
+                        val newHostSeat = current.seatUids.indexOf(newHostUid)
+                        val newHostFirstName = current.seatNames
+                            .getOrNull(newHostSeat)
+                            ?.trim()
+                            ?.split(Regex("\\s+"))
+                            ?.firstOrNull()
+                            ?.takeIf { it.isNotBlank() }
+                            ?: "Player"
+                        val updatedVisible = (current.visibleToUids.filterNot { it == uid } + remainingMembers).distinct()
+                        transaction.update(
+                            ref,
+                            mapOf(
+                                "hostId" to newHostUid,
+                                "memberUids" to remainingMembers,
+                                "visibleToUids" to updatedVisible,
+                                "seatUids" to updatedSeatUids,
+                                "seatNames" to updatedSeatNames,
+                                "lastActionNote" to "$leavingFirstName left • $newHostFirstName is now host".take(140),
+                                "updatedAt" to FieldValue.serverTimestamp(),
+                            )
+                        )
+                        LeaveLobbyOutcome.TransferredHost(newHostFirstName)
+                    }
+                } else {
+                    val updatedVisible = (current.visibleToUids.filterNot { it == uid } + remainingMembers).distinct()
+                    transaction.update(
+                        ref,
+                        mapOf(
+                            "memberUids" to remainingMembers,
+                            "visibleToUids" to updatedVisible,
+                            "seatUids" to updatedSeatUids,
+                            "seatNames" to updatedSeatNames,
+                            "lastActionNote" to "$leavingFirstName left the table".take(140),
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        )
+                    )
+                    LeaveLobbyOutcome.LeftTable
+                }
+            }.await()
+            Result.success(outcome)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     private fun generateRoomCode(): String {
         val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         val suffix = (1..4).map { chars[Random.nextInt(chars.length)] }.joinToString("")
         return "SP$suffix"
     }
+}
+
+sealed class LeaveLobbyOutcome {
+    data object LeftTable : LeaveLobbyOutcome()
+    data class TransferredHost(val newHostFirstName: String) : LeaveLobbyOutcome()
+    data object ClosedRoom : LeaveLobbyOutcome()
+    data object MatchAlreadyStarted : LeaveLobbyOutcome()
 }

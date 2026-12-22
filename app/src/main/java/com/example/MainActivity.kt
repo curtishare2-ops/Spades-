@@ -4,7 +4,6 @@ import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -159,8 +158,6 @@ private fun SoloGameRoute(
     onMatchCompleted: ((Boolean) -> Unit)?,
     onExit: () -> Unit,
 ) {
-    BackHandler { onExit() }
-
     val soloViewModel: SoloSpadesViewModel = viewModel(
         key = "solo_${mode.name}_$targetScore",
         factory = viewModelFactory {
@@ -213,6 +210,9 @@ private fun SoloGameRoute(
         onCardPlayed = { card -> soloViewModel.playHumanCard(card) },
         onNextRound = { soloViewModel.startNextRound() },
         onPlayAgain = { soloViewModel.startNewMatch(mode, targetScore) },
-        onExit = onExit,
+        onExit = {
+            soloViewModel.resetMatch()
+            onExit()
+        },
     )
 }

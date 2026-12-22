@@ -274,3 +274,123 @@ test("Matches: create, join, invite, play turns, terminal state lock, and isolat
     })
   );
 });
+
+test("Waiting lobby: non-host leave, host transfer on leave, and sole host close", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  const matchId = "SP77LV";
+  await assertSucceeds(
+    aliceDb.collection("matches").doc(matchId).set({
+      roomCode: matchId,
+      hostId: ALICE_UID,
+      mode: "PARTNERSHIP_2V2",
+      targetScore: 250,
+      status: "WAITING",
+      memberUids: [ALICE_UID],
+      invitedUids: [],
+      visibleToUids: [ALICE_UID],
+      seatUids: [ALICE_UID, "OPEN", "OPEN", "OPEN"],
+      seatNames: ["Alice", "Open Seat 2", "Open Seat 3", "Open Seat 4"],
+      seatBids: [-1, -1, -1, -1],
+      seatTricks: [0, 0, 0, 0],
+      teamScores: [0, 0],
+      teamBags: [0, 0],
+      hands: { "0": [], "1": [], "2": [], "3": [] },
+      currentTrickSeatIndices: [],
+      currentTrickCards: [],
+      lastTrickCards: [],
+      lastTrickWinnerSeat: -1,
+      dealerSeat: 0,
+      turnSeat: 1,
+      roundNumber: 1,
+      spadesBroken: false,
+      winnerTeam: -1,
+      lastActionNote: "Alice opened the table",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob joins seat 2
+  await assertSucceeds(
+    bobDb.collection("matches").doc(matchId).update({
+      memberUids: [ALICE_UID, BOB_UID],
+      visibleToUids: [ALICE_UID, BOB_UID],
+      seatUids: [ALICE_UID, BOB_UID, "OPEN", "OPEN"],
+      seatNames: ["Alice", "Bob", "Open Seat 3", "Open Seat 4"],
+      lastActionNote: "Bob joined seat 2",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Non-host Bob cannot steal hostId when leaving
+  await assertFails(
+    bobDb.collection("matches").doc(matchId).update({
+      hostId: BOB_UID,
+      memberUids: [ALICE_UID],
+      visibleToUids: [ALICE_UID],
+      seatUids: [ALICE_UID, "OPEN", "OPEN", "OPEN"],
+      seatNames: ["Alice", "Open Seat 2", "Open Seat 3", "Open Seat 4"],
+      lastActionNote: "Bob left",
+      updatedAt: new Date(Date.now() - 900),
+    })
+  );
+
+  // Non-host Bob can leave cleanly
+  await assertSucceeds(
+    bobDb.collection("matches").doc(matchId).update({
+      memberUids: [ALICE_UID],
+      visibleToUids: [ALICE_UID],
+      seatUids: [ALICE_UID, "OPEN", "OPEN", "OPEN"],
+      seatNames: ["Alice", "Open Seat 2", "Open Seat 3", "Open Seat 4"],
+      lastActionNote: "Bob left the table",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Bob rejoins, then Charlie joins
+  await assertSucceeds(
+    bobDb.collection("matches").doc(matchId).update({
+      memberUids: [ALICE_UID, BOB_UID],
+      visibleToUids: [ALICE_UID, BOB_UID],
+      seatUids: [ALICE_UID, BOB_UID, "OPEN", "OPEN"],
+      seatNames: ["Alice", "Bob", "Open Seat 3", "Open Seat 4"],
+      lastActionNote: "Bob joined seat 2",
+      updatedAt: new Date(Date.now() - 700),
+    })
+  );
+
+  // Host Alice cannot transfer host to non-member Charlie
+  await assertFails(
+    aliceDb.collection("matches").doc(matchId).update({
+      hostId: CHARLIE_UID,
+      memberUids: [BOB_UID],
+      visibleToUids: [BOB_UID],
+      seatUids: ["OPEN", BOB_UID, "OPEN", "OPEN"],
+      seatNames: ["Open Seat 1", "Bob", "Open Seat 3", "Open Seat 4"],
+      lastActionNote: "Alice left",
+      updatedAt: new Date(Date.now() - 600),
+    })
+  );
+
+  // Host Alice leaves and transfers host to seated member Bob
+  await assertSucceeds(
+    aliceDb.collection("matches").doc(matchId).update({
+      hostId: BOB_UID,
+      memberUids: [BOB_UID],
+      visibleToUids: [BOB_UID],
+      seatUids: ["OPEN", BOB_UID, "OPEN", "OPEN"],
+      seatNames: ["Open Seat 1", "Bob", "Open Seat 3", "Open Seat 4"],
+      lastActionNote: "Alice left • Bob is now host",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Old host Alice cannot delete room now; new host Bob can close it when sole member
+  await assertFails(aliceDb.collection("matches").doc(matchId).delete());
+  await assertSucceeds(bobDb.collection("matches").doc(matchId).delete());
+});
+

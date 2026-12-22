@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,10 +24,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,14 +82,24 @@ fun MultiplayerMatchScreen(
     viewModel: ClubViewModel,
     onExit: () -> Unit,
 ) {
-    BackHandler { onExit() }
-
     val matchState by remember(matchId) {
         viewModel.observeSingleMatch(matchId)
     }.collectAsStateWithLifecycle(initialValue = UiState.Loading)
 
     val actionFeedback by viewModel.actionFeedback.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var sawWaitingLobby by remember(matchId) { mutableStateOf(false) }
+    var isLeavingLobby by remember(matchId) { mutableStateOf(false) }
+
+    val handleLeaveLobby: () -> Unit = {
+        if (!isLeavingLobby) {
+            isLeavingLobby = true
+            viewModel.leaveWaitingMatch(matchId) { left ->
+                isLeavingLobby = false
+                if (left) onExit()
+            }
+        }
+    }
 
     LaunchedEffect(actionFeedback) {
         val msg = actionFeedback ?: return@LaunchedEffect
@@ -96,23 +109,34 @@ fun MultiplayerMatchScreen(
 
     when (val current = matchState) {
         is UiState.Loading -> {
+            BackHandler { onExit() }
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         }
         is UiState.Error -> {
+            BackHandler { onExit() }
             LobbyErrorScreen(message = current.message, onExit = onExit)
         }
         is UiState.Success -> {
             val match = current.data
             if (match == null) {
-                LobbyErrorScreen(message = "This table is no longer open.", onExit = onExit)
+                BackHandler { onExit() }
+                val message = if (sawWaitingLobby) {
+                    "The host closed this table."
+                } else {
+                    "This table is no longer open."
+                }
+                LobbyErrorScreen(message = message, onExit = onExit)
             } else if (MatchStatus.fromRaw(match.status) == MatchStatus.WAITING) {
+                LaunchedEffect(matchId) { sawWaitingLobby = true }
+                BackHandler { handleLeaveLobby() }
                 MatchWaitingLobby(
                     match = match,
                     viewModel = viewModel,
                     snackbarHostState = snackbarHostState,
-                    onExit = onExit,
+                    isLeaving = isLeavingLobby,
+                    onLeaveTable = handleLeaveLobby,
                 )
             } else {
                 ActiveMultiplayerTable(
@@ -131,7 +155,8 @@ private fun MatchWaitingLobby(
     match: SpadesMatch,
     viewModel: ClubViewModel,
     snackbarHostState: SnackbarHostState,
-    onExit: () -> Unit,
+    isLeaving: Boolean,
+    onLeaveTable: () -> Unit,
 ) {
     val colors = LocalSpadesColors.current
     val context = LocalContext.current
@@ -139,6 +164,14 @@ private fun MatchWaitingLobby(
     val isHost = match.hostId == viewModel.currentUserId
     val mode = GameMode.fromNameSafe(match.mode)
     val friends = viewModel.acceptedFriends()
+    val hostSeatIndex = match.seatUids.indexOf(match.hostId).coerceAtLeast(0)
+    val hostFirstName = match.seatNames
+        .getOrNull(hostSeatIndex)
+        ?.trim()
+        ?.split(Regex("\\s+"))
+        ?.firstOrNull()
+        ?.takeIf { it.isNotBlank() }
+        ?: "host"
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -154,10 +187,14 @@ private fun MatchWaitingLobby(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onExit) {
+                    IconButton(
+                        onClick = onLeaveTable,
+                        enabled = !isLeaving,
+                        modifier = Modifier.testTag("lobby_back_button"),
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back_to_lobby),
+                            contentDescription = stringResource(R.string.leave_table),
                         )
                     }
                 },
@@ -166,6 +203,123 @@ private fun MatchWaitingLobby(
                     titleContentColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (isHost) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 600.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SpadesOutlinedButton(
+                                    onClick = onLeaveTable,
+                                    enabled = !isLeaving,
+                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                    modifier = Modifier.testTag("lobby_leave_table_button"),
+                                ) {
+                                    if (isLeaving) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ExitToApp,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.leave_table),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                SpadesPrimaryButton(
+                                    onClick = { viewModel.startMatchFromLobby(match) },
+                                    enabled = !isLeaving,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("start_multiplayer_button"),
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (match.seatUids.any { it == "OPEN" }) "Start with Bots" else "Start Match",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(max = 600.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = "Waiting for $hostFirstName to start…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                SpadesOutlinedButton(
+                                    onClick = onLeaveTable,
+                                    enabled = !isLeaving,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("lobby_leave_table_button"),
+                                ) {
+                                    if (isLeaving) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            strokeWidth = 2.dp,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.ExitToApp,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.leave_table),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         },
     ) { innerPadding ->
         Box(
@@ -231,6 +385,26 @@ private fun MatchWaitingLobby(
                                     softWrap = false,
                                 )
                             }
+                        }
+                    }
+                }
+
+                if (match.lastActionNote.isNotBlank()) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = match.lastActionNote,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            )
                         }
                     }
                 }
@@ -350,53 +524,6 @@ private fun MatchWaitingLobby(
                     }
                 }
 
-                if (isHost) {
-                    item {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(top = 4.dp),
-                        ) {
-                            SpadesPrimaryButton(
-                                onClick = { viewModel.startMatchFromLobby(match) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(50.dp)
-                                    .testTag("start_multiplayer_button"),
-                            ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (match.seatUids.any { it == "OPEN" }) "Start with Bots" else "Start Match",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                            SpadesOutlinedButton(
-                                onClick = { viewModel.cancelWaitingMatch(match.roomCode, onExit) },
-                                contentColor = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = "Close Table",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    item {
-                        Text(
-                            text = "Waiting for ${match.seatNames.firstOrNull()?.trim()?.split(Regex("\\s+"))?.firstOrNull() ?: "host"} to start…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
             }
         }
     }

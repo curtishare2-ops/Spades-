@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,11 +15,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -27,7 +30,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -150,8 +153,17 @@ fun SpadesTableView(
 ) {
     val colors = LocalSpadesColors.current
     var showRulesDialog by remember { mutableStateOf(false) }
+    var showLeaveDialog by remember { mutableStateOf(false) }
     var isDraggingCard by remember { mutableStateOf(false) }
     var isOverDropZone by remember { mutableStateOf(false) }
+
+    BackHandler {
+        if (state.phase == RoundPhase.MATCH_OVER) {
+            onExit()
+        } else {
+            showLeaveDialog = true
+        }
+    }
 
     val botNumbers = remember(state.seatIsBot) { buildBotNumberMap(state.seatIsBot) }
     val relativeSeat: (Int) -> Int = { offset ->
@@ -235,16 +247,17 @@ fun SpadesTableView(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Prominent, always-visible Material 3 Scoreboard Card at top
+                // Prominent, always-visible Material 3 Scoreboard Card at top with Leave Match button
                 ScoreboardHeader(
                     roundNumber = state.roundNumber,
                     targetScore = state.targetScore,
                     myTeamScore = state.teamScores.getOrElse(myTeam) { 0 },
                     oppTeamScore = state.teamScores.getOrElse(oppTeam) { 0 },
-                    myTeamLabel = if (state.mode == GameMode.DUEL_1V1) "You" else "Team A",
-                    oppTeamLabel = if (state.mode == GameMode.DUEL_1V1) "Rival" else "Team B",
+                    isDuel = state.mode == GameMode.DUEL_1V1,
                     spadesBroken = state.spadesBroken,
-                    onExit = onExit,
+                    onLeaveClick = {
+                        if (state.phase == RoundPhase.MATCH_OVER) onExit() else showLeaveDialog = true
+                    },
                     onShowRules = { showRulesDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -483,6 +496,21 @@ fun SpadesTableView(
     if (showRulesDialog) {
         SpadesRulesDialog(onDismiss = { showRulesDialog = false })
     }
+
+    if (showLeaveDialog) {
+        SpadesLeaveMatchDialog(
+            onCancel = { showLeaveDialog = false },
+            onConfirmLeave = {
+                showLeaveDialog = false
+                isDraggingCard = false
+                isOverDropZone = false
+                heldCompletedTrick = emptyList()
+                lastPartialTrick = emptyList()
+                lastSeenTrickCardKey = ""
+                onExit()
+            },
+        )
+    }
 }
 
 @Composable
@@ -541,107 +569,145 @@ private fun ScoreboardHeader(
     targetScore: Int,
     myTeamScore: Int,
     oppTeamScore: Int,
-    myTeamLabel: String,
-    oppTeamLabel: String,
+    isDuel: Boolean,
     spadesBroken: Boolean,
-    onExit: () -> Unit,
+    onLeaveClick: () -> Unit,
     onShowRules: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalSpadesColors.current
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.size(48.dp),
-        ) {
-            IconButton(
-                onClick = onExit,
-                modifier = Modifier.testTag("table_back_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back_to_lobby),
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val isCompact = maxWidth < 430.dp
+        val myTeamLabel = when {
+            isDuel -> "You"
+            isCompact -> "Us"
+            else -> "Team A"
         }
+        val oppTeamLabel = when {
+            isDuel && isCompact -> "Bot"
+            isDuel -> "Rival"
+            isCompact -> "Them"
+            else -> "Team B"
+        }
+        val leaveLabel = if (isCompact) "Leave" else "Leave Match"
 
-        // Unified elevated M3 scoreboard card
-        Surface(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
-            tonalElevation = 3.dp,
-            shadowElevation = 4.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
+            // Compact high-contrast Material 3 icon+text Leave button (>= 48.dp touch target)
+            Surface(
+                onClick = onLeaveClick,
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f),
+                tonalElevation = 2.dp,
+                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .height(48.dp)
+                    .testTag("table_leave_button"),
             ) {
-                AnimatedScoreSlot(
-                    label = myTeamLabel,
-                    score = myTeamScore,
-                    accent = colors.emeraldAccent,
-                    modifier = Modifier.weight(1f),
-                )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                Row(
+                    modifier = Modifier.padding(horizontal = if (isCompact) 10.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Text(
-                        text = "R$roundNumber",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = if (spadesBroken) colors.goldAccent else colors.textPrimary,
-                        maxLines = 1,
-                        softWrap = false,
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        text = if (spadesBroken) "♠ Broken" else "To $targetScore",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        color = if (spadesBroken) colors.goldAccent else colors.textSecondary,
+                        text = leaveLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = if (isCompact) 12.sp else 13.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.error,
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                AnimatedScoreSlot(
-                    label = oppTeamLabel,
-                    score = oppTeamScore,
-                    accent = colors.goldAccent,
-                    modifier = Modifier.weight(1f),
-                )
             }
-        }
 
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.size(48.dp),
-        ) {
-            IconButton(
-                onClick = onShowRules,
-                modifier = Modifier.testTag("rules_info_button"),
+            // Unified elevated M3 scoreboard card
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f),
+                tonalElevation = 3.dp,
+                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                Icon(
-                    imageVector = Icons.Default.HelpOutline,
-                    contentDescription = "Spades rules",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(20.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = if (isCompact) 5.dp else 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    AnimatedScoreSlot(
+                        label = myTeamLabel,
+                        score = myTeamScore,
+                        accent = colors.emeraldAccent,
+                        compact = isCompact,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
+                        modifier = Modifier.padding(horizontal = if (isCompact) 3.dp else 6.dp),
+                    ) {
+                        Text(
+                            text = "R$roundNumber",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (isCompact) 11.sp else 12.sp,
+                            ),
+                            color = if (spadesBroken) colors.goldAccent else colors.textPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Text(
+                            text = if (spadesBroken) "♠" else "$targetScore",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                            color = if (spadesBroken) colors.goldAccent else colors.textSecondary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+
+                    AnimatedScoreSlot(
+                        label = oppTeamLabel,
+                        score = oppTeamScore,
+                        accent = colors.goldAccent,
+                        compact = isCompact,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.size(48.dp),
+            ) {
+                IconButton(
+                    onClick = onShowRules,
+                    modifier = Modifier.testTag("rules_info_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.HelpOutline,
+                        contentDescription = "Spades rules",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
@@ -652,6 +718,7 @@ private fun AnimatedScoreSlot(
     label: String,
     score: Int,
     accent: Color,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val popScale = remember { Animatable(1f) }
@@ -672,35 +739,68 @@ private fun AnimatedScoreSlot(
         color = accent.copy(alpha = 0.12f + flashAlpha.value * 0.45f),
         border = BorderStroke(1.dp, accent.copy(alpha = 0.28f + flashAlpha.value * 0.5f)),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "$score",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                ),
-                color = accent,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = popScale.value
-                    scaleY = popScale.value
-                },
-            )
+        if (compact) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$score",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        lineHeight = 17.sp,
+                    ),
+                    color = accent,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = popScale.value
+                        scaleY = popScale.value
+                    },
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "$score",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                    ),
+                    color = accent,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = popScale.value
+                        scaleY = popScale.value
+                    },
+                )
+            }
         }
     }
 }
