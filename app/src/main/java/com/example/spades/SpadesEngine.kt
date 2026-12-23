@@ -82,7 +82,6 @@ object SpadesEngine {
             var nilScore = 0
             var regularBid = 0
             var regularTricks = 0
-            var failedNilTricks = 0
 
             for (seat in teamSeats) {
                 val bid = seatBids.getOrElse(seat) { 0 }.coerceAtLeast(0)
@@ -92,7 +91,6 @@ object SpadesEngine {
                         nilScore += 100
                     } else {
                         nilScore -= 100
-                        failedNilTricks += tricks
                     }
                 } else {
                     regularBid += bid
@@ -101,25 +99,16 @@ object SpadesEngine {
             }
 
             var contractPoints = 0
-            var newOvertricks = failedNilTricks
             if (regularBid > 0) {
                 if (regularTricks >= regularBid) {
                     val overtricks = regularTricks - regularBid
                     contractPoints = regularBid * 10 + overtricks
-                    newOvertricks += overtricks
                 } else {
                     contractPoints = -(regularBid * 10)
                 }
             }
 
-            var updatedBags = currentTeamBags.getOrElse(teamIndex) { 0 } + newOvertricks
-            var bagPenalty = 0
-            while (updatedBags >= 10) {
-                bagPenalty -= 100
-                updatedBags -= 10
-            }
-
-            val totalRoundPoints = contractPoints + nilScore + bagPenalty
+            val totalRoundPoints = contractPoints + nilScore
             val newTotalScore = currentTeamScores.getOrElse(teamIndex) { 0 } + totalRoundPoints
 
             TeamRoundDelta(
@@ -128,9 +117,9 @@ object SpadesEngine {
                 tricksWon = teamSeats.sumOf { seatTricks.getOrElse(it) { 0 } },
                 roundPoints = totalRoundPoints,
                 nilBonusOrPenalty = nilScore,
-                bagPenalty = bagPenalty,
+                bagPenalty = 0,
                 newTotalScore = newTotalScore,
-                newBags = updatedBags,
+                newBags = 0,
             )
         }
         return RoundSummary(roundNumber = roundNumber, teamDeltas = deltas)

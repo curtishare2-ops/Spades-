@@ -59,7 +59,7 @@ class SpadesEngineTest {
     }
 
     @Test
-    fun scoreRound_handlesNilBonusAndTenBagPenalty() {
+    fun scoreRound_awardsOvertricksWithoutPenaltyAndSetsMissedBids() {
         val summary = SpadesEngine.scoreRound(
             mode = GameMode.PARTNERSHIP_2V2,
             seatBids = listOf(0, 4, 5, 3),
@@ -69,17 +69,19 @@ class SpadesEngineTest {
             roundNumber = 3,
         )
         val team0 = summary.teamDeltas[0]
-        // Team 0: Nil succeeded (+100), bid 5 made 7 (+52, +2 bags -> 10 bags -> -100 penalty, 0 bags left)
+        // Team 0: Nil succeeded (+100), bid 5 made 7 (+52, no bag penalty even with 8 prior bags)
         assertEquals(100, team0.nilBonusOrPenalty)
-        assertEquals(-100, team0.bagPenalty)
-        assertEquals(52, team0.roundPoints)
-        assertEquals(152, team0.newTotalScore)
+        assertEquals(0, team0.bagPenalty)
+        assertEquals(152, team0.roundPoints)
+        assertEquals(252, team0.newTotalScore)
         assertEquals(0, team0.newBags)
 
         val team1 = summary.teamDeltas[1]
-        // Team 1: Bid 7 made 6 -> -70 points
+        // Team 1: Bid 7 made 6 -> -70 points, no bag penalty
+        assertEquals(0, team1.bagPenalty)
         assertEquals(-70, team1.roundPoints)
         assertEquals(50, team1.newTotalScore)
+        assertEquals(0, team1.newBags)
     }
 
     @Test

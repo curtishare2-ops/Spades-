@@ -468,11 +468,17 @@ fun SpadesRoundOrMatchOverlay(
                 state.roundSummary?.teamDeltas?.forEach { delta ->
                     val isMine = delta.teamIndex == myTeam
                     val teamLabel = if (isMine) {
-                        if (state.mode == GameMode.DUEL_1V1) "You" else "Team A"
+                        if (state.mode == GameMode.DUEL_1V1) "You" else "Us"
                     } else {
-                        if (state.mode == GameMode.DUEL_1V1) "Opponent" else "Team B"
+                        if (state.mode == GameMode.DUEL_1V1) "Opponent" else "Them"
                     }
                     val trickWord = if (delta.tricksWon == 1) "Trick" else "Tricks"
+                    val outcomeLabel = if (delta.bidTotal > 0 && delta.tricksWon < delta.bidTotal) {
+                        "Set"
+                    } else {
+                        val overCount = (delta.tricksWon - delta.bidTotal).coerceAtLeast(0)
+                        "+$overCount over"
+                    }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -503,7 +509,7 @@ fun SpadesRoundOrMatchOverlay(
                                     softWrap = false,
                                 )
                                 Text(
-                                    text = "${delta.tricksWon} $trickWord • Bid ${delta.bidTotal} • ${delta.newBags} over",
+                                    text = "${delta.tricksWon} $trickWord • Bid ${delta.bidTotal} • $outcomeLabel",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -608,8 +614,8 @@ fun SpadesRulesDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RuleLine("Spades (♠) are always trump and beat other suits.")
                 RuleLine("Follow the led suit when possible. Spades cannot be led until broken.")
-                RuleLine("Bid how many tricks you'll win: 10 pts per bid trick, +1 overtrick per extra trick.")
-                RuleLine("Every 10 overtricks incur a −100 penalty. Nil (0) scores +100 or −100.")
+                RuleLine("Bid how many tricks you'll win: 10 pts per bid trick, +1 per overtrick.")
+                RuleLine("No overtrick penalty. Missing your bid scores −10 per bid trick. Nil (0) scores +100 or −100.")
             }
         },
         confirmButton = {

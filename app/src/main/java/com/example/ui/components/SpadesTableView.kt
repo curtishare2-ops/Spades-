@@ -578,16 +578,11 @@ private fun ScoreboardHeader(
     val colors = LocalSpadesColors.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val isCompact = maxWidth < 430.dp
-        val myTeamLabel = when {
-            isDuel -> "You"
-            isCompact -> "Us"
-            else -> "Team A"
-        }
+        val myTeamLabel = if (isDuel) "You" else "Us"
         val oppTeamLabel = when {
             isDuel && isCompact -> "Bot"
             isDuel -> "Rival"
-            isCompact -> "Them"
-            else -> "Team B"
+            else -> "Them"
         }
         val leaveLabel = if (isCompact) "Leave" else "Leave Match"
 
